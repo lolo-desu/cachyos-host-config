@@ -33,6 +33,12 @@ if has_schema org.gnome.mutter; then
   gsettings set org.gnome.mutter overlay-key 'Super_L'
   gsettings set org.gnome.mutter workspaces-only-on-primary true
 fi
+if has_schema org.gnome.mutter.wayland; then
+  # Keep XWayland coordinate space 1:1 with Wayland logical pixels under fractional scaling
+  # Fixes Fcitx5 ClassicUI (XcbUI) floating candidate popup appearing 2x up-and-left when
+  # Mutter auto-scales XWayland to ceil(1.25)=2x while forwarding logical IBus coords (fcitx/fcitx5#1711)
+  gsettings set org.gnome.mutter.wayland xwayland-scaling-factor 1.0
+fi
 if has_schema io.elementary.desktop.wm.behavior; then
   gsettings set io.elementary.desktop.wm.behavior overlay-action \
     'dbus-send --session --dest=org.pantheon.gala --print-reply /org/pantheon/gala org.pantheon.gala.PerformAction int32:1'
@@ -133,6 +139,9 @@ printf '  titlebar-font:   %s\n' "$(gsettings get org.gnome.desktop.wm.preferenc
 printf '  icon-theme:      %s\n' "$(gsettings get org.gnome.desktop.interface icon-theme)"
 if has_schema org.gnome.mutter; then
   printf '  workspaces-only-on-primary: %s\n' "$(gsettings get org.gnome.mutter workspaces-only-on-primary)"
+fi
+if has_schema org.gnome.mutter.wayland; then
+  printf '  xwayland-scaling-factor:    %s\n' "$(gsettings get org.gnome.mutter.wayland xwayland-scaling-factor)"
 fi
 if has_schema io.elementary.desktop.wm.behavior; then
   printf '  overlay-action:  %s\n' "$(gsettings get io.elementary.desktop.wm.behavior overlay-action)"

@@ -89,6 +89,7 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 
 ### 5. Fcitx5 & Satty (`fcitx5/classicui.conf`, `fcitx5/quickphrase.conf`, `satty/config.toml`)
 - **Fcitx5**: Horizontal candidate list, mouse-wheel paging, `IBM Plex Sans` fonts, Wayland fractional scaling enabled, paired with `elementary-pantheon` / `elementary-pantheon-dark` adaptive themes; `quickphrase.conf` disables the `Super+grave` QuickPhrase trigger (`TriggerKey=`) so `Super + ~` cleanly opens a new workspace.
+- **Fcitx5 Candidate Popup Positioning on Fractional Scaling (`org.gnome.mutter.wayland xwayland-scaling-factor = 1.0`)**: On Mutter 51 / Gala without `zwp_input_method_v2`, Fcitx5 renders its ClassicUI candidate popup via XWayland (`XcbUI`) using Wayland-logical cursor coordinates forwarded by Gala over `org.freedesktop.IBus`. With `xwayland-scaling-factor = 0.0` (auto), Mutter scales XWayland to `ceil(1.25) = 2×` (`4096×2304` vs `2048×1152` logical), causing the candidate popup to appear halved (`~50%` up and left of the caret, upstream `fcitx/fcitx5#1711`). Setting `xwayland-scaling-factor = 1.0` in `scripts/apply-pantheon-settings.sh` aligns XWayland 1:1 with Wayland logical coordinates while `ScaleWithDPI=True` in the theme preserves visual sizing.
 - **Satty**: Rounded corners (`12px`), `arrow` initial tool, `wl-copy` integration, and instant copy-and-exit on `Enter` or right-click.
 
 ### 6. Pantheon `gsettings` & Custom `Super` Shortcuts (`scripts/apply-pantheon-settings.sh`)
