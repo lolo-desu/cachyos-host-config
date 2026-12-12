@@ -1,5 +1,5 @@
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcher.vala b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
-index bcc61d5f..b3549afe 100644
+index bcc61d5f..3aad0c34 100644
 --- a/src/Widgets/WindowSwitcher/WindowSwitcher.vala
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
 @@ -9,6 +9,9 @@
@@ -43,13 +43,13 @@ index bcc61d5f..b3549afe 100644
 +            remove_child (caption_actor);
 +        }
 +
-+        // Replace AbstractSwitcher's effects so the outer card uses native Pantheon 8
-+        // frosted blur and shadow with a 16px radius concentric with the 8px highlight.
++        // Replace AbstractSwitcher's effects so the outer recessed dock track uses native
++        // Pantheon 8 frosted blur and soft grounded shadow with a 16px concentric radius.
 +        clear_effects ();
 +
 +        var card_shadow = new ShadowEffect ("window-switcher", monitor_scale) {
 +            border_radius = CARD_BORDER_RADIUS,
-+            shadow_opacity = 110
++            shadow_opacity = 135
 +        };
 +        bind_property ("monitor-scale", card_shadow, "monitor-scale");
 +        add_effect (card_shadow);
@@ -66,7 +66,7 @@ index bcc61d5f..b3549afe 100644
          gesture_controller = new GestureController (SWITCH_WINDOWS) {
              overshoot_upper_clamp = int.MAX,
              overshoot_lower_clamp = int.MIN,
-@@ -59,6 +91,145 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -59,6 +91,212 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
          container.button_release_event.connect (container_mouse_release);
      }
  
@@ -124,7 +124,8 @@ index bcc61d5f..b3549afe 100644
 +
 +        ctx.save ();
 +
-+        // Native elementary OS 8 frosted glass base fill (paired with BackgroundBlurEffect)
++        // Semi-skeuomorphic recessed dock track (Plan D) paired with BackgroundBlurEffect.
++        // Concave vertical shading: slightly darker at top, subtly lighter toward bottom.
 +        ctx.set_operator (Cairo.Operator.SOURCE);
 +        Drawing.Utilities.cairo_rounded_rectangle (
 +            ctx,
@@ -135,35 +136,91 @@ index bcc61d5f..b3549afe 100644
 +            card_radius
 +        );
 +
++        var track_fill = new Cairo.Pattern.linear (0.0, half_stroke, 0.0, height - half_stroke);
 +        if (is_dark) {
-+            ctx.set_source_rgba (38.0 / 255.0, 38.0 / 255.0, 38.0 / 255.0, 0.86);
++            track_fill.add_color_stop_rgba (0.0, 18.0 / 255.0, 20.0 / 255.0, 25.0 / 255.0, 0.84);
++            track_fill.add_color_stop_rgba (0.55, 24.0 / 255.0, 27.0 / 255.0, 32.0 / 255.0, 0.83);
++            track_fill.add_color_stop_rgba (1.0, 30.0 / 255.0, 34.0 / 255.0, 41.0 / 255.0, 0.85);
 +        } else {
-+            ctx.set_source_rgba (248.0 / 255.0, 248.0 / 255.0, 248.0 / 255.0, 0.88);
++            track_fill.add_color_stop_rgba (0.0, 208.0 / 255.0, 214.0 / 255.0, 224.0 / 255.0, 0.83);
++            track_fill.add_color_stop_rgba (0.55, 222.0 / 255.0, 227.0 / 255.0, 234.0 / 255.0, 0.84);
++            track_fill.add_color_stop_rgba (1.0, 233.0 / 255.0, 237.0 / 255.0, 242.0 / 255.0, 0.86);
 +        }
++        ctx.set_source (track_fill);
 +        ctx.fill_preserve ();
 +
-+        // Subtle top glass sheen + crisp outer hairline composited cleanly with OVER
++        // Realistic top inner recessed shadow clipped cleanly inside the rounded dock track
++        ctx.save ();
++        ctx.clip_preserve ();
 +        ctx.set_operator (Cairo.Operator.OVER);
-+        var sheen = new Cairo.Pattern.linear (0.0, half_stroke, 0.0, height * 0.55);
-+        if (is_dark) {
-+            sheen.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.035);
-+            sheen.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.0);
-+        } else {
-+            sheen.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.24);
-+            sheen.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.0);
-+        }
-+        ctx.set_source (sheen);
-+        ctx.fill_preserve ();
 +
++        var shadow_depth = 10.0 * monitor_scale;
++        var top_band = new Cairo.Pattern.linear (0.0, half_stroke, 0.0, half_stroke + shadow_depth);
++        if (is_dark) {
++            top_band.add_color_stop_rgba (0.0, 0.0, 0.0, 0.0, 0.42);
++            top_band.add_color_stop_rgba (0.30, 0.0, 0.0, 0.0, 0.20);
++            top_band.add_color_stop_rgba (0.68, 0.0, 0.0, 0.0, 0.05);
++            top_band.add_color_stop_rgba (1.0, 0.0, 0.0, 0.0, 0.0);
++        } else {
++            top_band.add_color_stop_rgba (0.0, 12.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.16);
++            top_band.add_color_stop_rgba (0.32, 12.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.08);
++            top_band.add_color_stop_rgba (0.70, 12.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.02);
++            top_band.add_color_stop_rgba (1.0, 12.0 / 255.0, 24.0 / 255.0, 42.0 / 255.0, 0.0);
++        }
++        ctx.set_source (top_band);
++        ctx.rectangle (0.0, 0.0, width, half_stroke + shadow_depth);
++        ctx.fill ();
++
++        // Curved inner wall shadow wrapping the top-left / top-right rounded corners
++        double[] wall_widths = { 10.0 * monitor_scale, 5.0 * monitor_scale, 2.2 * monitor_scale };
++        double[] wall_alphas_dark = { 0.16, 0.22, 0.30 };
++        double[] wall_alphas_light = { 0.055, 0.085, 0.12 };
++        var wall_fade_h = 22.0 * monitor_scale;
++        for (int i = 0; i < wall_widths.length; i++) {
++            Drawing.Utilities.cairo_rounded_rectangle (
++                ctx,
++                half_stroke,
++                half_stroke,
++                width - stroke_width,
++                height - stroke_width,
++                card_radius
++            );
++            var wall_pat = new Cairo.Pattern.linear (0.0, half_stroke, 0.0, half_stroke + wall_fade_h);
++            var alpha = is_dark ? wall_alphas_dark[i] : wall_alphas_light[i];
++            if (is_dark) {
++                wall_pat.add_color_stop_rgba (0.0, 0.0, 0.0, 0.0, alpha);
++                wall_pat.add_color_stop_rgba (0.55, 0.0, 0.0, 0.0, alpha * 0.35);
++                wall_pat.add_color_stop_rgba (1.0, 0.0, 0.0, 0.0, 0.0);
++            } else {
++                wall_pat.add_color_stop_rgba (0.0, 12.0 / 255.0, 26.0 / 255.0, 48.0 / 255.0, alpha);
++                wall_pat.add_color_stop_rgba (0.55, 12.0 / 255.0, 26.0 / 255.0, 48.0 / 255.0, alpha * 0.35);
++                wall_pat.add_color_stop_rgba (1.0, 12.0 / 255.0, 26.0 / 255.0, 48.0 / 255.0, 0.0);
++            }
++            ctx.set_source (wall_pat);
++            ctx.set_line_width (wall_widths[i]);
++            ctx.stroke ();
++        }
++        ctx.restore ();
++
++        // Crisp 1px outer dark hairline around the recessed channel
++        ctx.set_operator (Cairo.Operator.OVER);
++        Drawing.Utilities.cairo_rounded_rectangle (
++            ctx,
++            half_stroke,
++            half_stroke,
++            width - stroke_width,
++            height - stroke_width,
++            card_radius
++        );
 +        ctx.set_line_width (stroke_width);
 +        if (is_dark) {
-+            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.45);
++            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.65);
 +        } else {
-+            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.12);
++            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.20);
 +        }
 +        ctx.stroke ();
 +
-+        // Delicate 1px inner specular highlight matching Pantheon 8 popovers & Dock
++        // Delicate 1px bottom reflected rim catch-light (subtle full hairline + brighter bottom edge)
 +        var inner_inset = stroke_width * 1.5;
 +        if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
 +            Drawing.Utilities.cairo_rounded_rectangle (
@@ -174,8 +231,18 @@ index bcc61d5f..b3549afe 100644
 +                height - inner_inset * 2.0,
 +                double.max (0.0, outer_radius - inner_inset)
 +            );
++            var rim_pat = new Cairo.Pattern.linear (0.0, inner_inset, 0.0, height - inner_inset);
++            if (is_dark) {
++                rim_pat.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.04);
++                rim_pat.add_color_stop_rgba (0.65, 1.0, 1.0, 1.0, 0.06);
++                rim_pat.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.18);
++            } else {
++                rim_pat.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.0);
++                rim_pat.add_color_stop_rgba (0.68, 1.0, 1.0, 1.0, 0.14);
++                rim_pat.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.82);
++            }
 +            ctx.set_line_width (stroke_width);
-+            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.10 : 0.65);
++            ctx.set_source (rim_pat);
 +            ctx.stroke ();
 +        }
 +
@@ -212,7 +279,7 @@ index bcc61d5f..b3549afe 100644
      public void propagate (GestureTarget.UpdateType update_type, GestureAction action, double progress) {
          if (update_type != UPDATE || container.get_n_children () == 0) {
              return;
-@@ -272,14 +443,22 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -272,14 +510,22 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
          }
  
          opened = show;
@@ -242,7 +309,7 @@ index bcc61d5f..b3549afe 100644
          }
  
          save_easing_state ();
-@@ -293,14 +472,14 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -293,14 +539,14 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
              return;
          }
  
@@ -263,10 +330,10 @@ index bcc61d5f..b3549afe 100644
              } else {
                  window.activate (time);
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
-index be5c6651..5a1219ab 100644
+index be5c6651..3f77b07f 100644
 --- a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
-@@ -3,18 +3,27 @@
+@@ -3,18 +3,32 @@
   * SPDX-License-Identifier: GPL-3.0-or-later
   */
  
@@ -276,7 +343,11 @@ index be5c6651..5a1219ab 100644
 -    private const int WRAPPER_BORDER_RADIUS = 3;
 +    private const int ICON_PADDING = 8;
 +    public const int HIGHLIGHT_BORDER_RADIUS = 8;
-+    private const double HIGHLIGHT_STROKE_WIDTH = 1.5;
++    private const double KEYCAP_LIP = 2.2;
++    private const double KEYCAP_SHADOW_MARGIN = 3.0;
++    private const float SELECTED_ICON_LIFT = 3.5f;
++    private const double LED_WIDTH = 18.0;
++    private const double LED_HEIGHT = 2.5;
 +    private const uint8 FALLBACK_ACCENT_R = 0x36;
 +    private const uint8 FALLBACK_ACCENT_G = 0x89;
 +    private const uint8 FALLBACK_ACCENT_B = 0xe6;
@@ -296,29 +367,45 @@ index be5c6651..5a1219ab 100644
 -                background_color = { 0, 0, 0, 0 };
 +            if (_selected != value) {
 +                _selected = value;
++                update_selected_presentation ();
 +                content.invalidate ();
              }
  
              get_accessible ().notify_state_change (Atk.StateType.SELECTED, value);
-@@ -22,6 +31,9 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+@@ -22,6 +36,11 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
          }
      }
  
++    private WindowIcon? icon_actor = null;
++    private ShadowEffect? keycap_shadow = null;
 +    private ulong color_scheme_id = 0;
 +    private ulong accent_color_id = 0;
 +
      public WindowSwitcherIcon (Meta.Window window, float monitor_scale) {
          Object (window: window, monitor_scale: monitor_scale);
      }
-@@ -32,21 +44,38 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+@@ -30,29 +49,207 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+         layout_manager = new Clutter.BinLayout ();
+         reactive = true;
  
++        keycap_shadow = new ShadowEffect ("window-switcher-keycap", monitor_scale) {
++            border_radius = HIGHLIGHT_BORDER_RADIUS,
++            shadow_opacity = 180,
++            enabled = false
++        };
++        bind_property ("monitor-scale", keycap_shadow, "monitor-scale");
++        add_effect (keycap_shadow);
++
          reload_icon ();
  
 -        var rounded_corners_effect = new RoundedCornersEffect (WRAPPER_BORDER_RADIUS, monitor_scale);
 -        bind_property ("monitor-scale", rounded_corners_effect, "monitor-scale");
 -        add_effect (rounded_corners_effect);
 +        unowned var style_manager = Drawing.StyleManager.get_instance ();
-+        color_scheme_id = style_manager.notify["prefers-color-scheme"].connect (() => content.invalidate ());
++        color_scheme_id = style_manager.notify["prefers-color-scheme"].connect (() => {
++            update_selected_presentation ();
++            content.invalidate ();
++        });
 +        accent_color_id = style_manager.notify["theme-accent-color"].connect (() => content.invalidate ());
  
          get_accessible ().accessible_name = window.title;
@@ -328,8 +415,11 @@ index be5c6651..5a1219ab 100644
 -        notify["monitor-scale"].connect (reload_icon);
 +        notify["monitor-scale"].connect (() => {
 +            reload_icon ();
++            update_selected_presentation ();
 +            content.invalidate ();
 +        });
++
++        update_selected_presentation ();
 +    }
 +
 +    public override void destroy () {
@@ -344,20 +434,37 @@ index be5c6651..5a1219ab 100644
 +        }
 +
 +        base.destroy ();
++    }
++
++    private void update_selected_presentation () {
++        var is_dark = Drawing.StyleManager.get_instance ().prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK;
++        if (keycap_shadow != null) {
++            keycap_shadow.shadow_opacity = is_dark ? 225 : 125;
++            keycap_shadow.enabled = _selected;
++        }
++
++        if (icon_actor != null) {
++            icon_actor.translation_y = _selected ? -SELECTED_ICON_LIFT * monitor_scale : 0.0f;
++        }
      }
  
      private void reload_icon () {
          remove_all_children ();
  
 -        var margin = Utils.scale_to_int (AbstractSwitcher.WRAPPER_PADDING, monitor_scale);
+-        var icon = new WindowIcon (window, Utils.scale_to_int (ICON_SIZE, monitor_scale)) {
 +        var margin = Utils.scale_to_int (ICON_PADDING, monitor_scale);
-         var icon = new WindowIcon (window, Utils.scale_to_int (ICON_SIZE, monitor_scale)) {
++        icon_actor = new WindowIcon (window, Utils.scale_to_int (ICON_SIZE, monitor_scale)) {
              margin_top = margin,
              margin_right = margin,
-@@ -55,4 +84,87 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+             margin_bottom = margin,
+-            margin_left = margin
++            margin_left = margin,
++            translation_y = _selected ? -SELECTED_ICON_LIFT * monitor_scale : 0.0f
          };
-         add_child (icon);
-     }
+-        add_child (icon);
++        add_child (icon_actor);
++    }
 +
 +    protected override void draw (Cairo.Context ctx, int width, int height) {
 +        ctx.save ();
@@ -384,87 +491,141 @@ index be5c6651..5a1219ab 100644
 +            ab = accent.blue / 255.0;
 +        }
 +
-+        var stroke = HIGHLIGHT_STROKE_WIDTH * monitor_scale;
++        var scale = (double) monitor_scale;
++        var stroke = (double) Utils.scale_to_int (1, monitor_scale);
 +        var half = stroke / 2.0;
-+        var outer_radius = Utils.scale_to_int (HIGHLIGHT_BORDER_RADIUS, monitor_scale);
-+        var radius = double.max (0.0, outer_radius - half);
++        var outer_radius = (double) Utils.scale_to_int (HIGHLIGHT_BORDER_RADIUS, monitor_scale);
++        var lip = KEYCAP_LIP * scale;
++        var bottom_shadow = KEYCAP_SHADOW_MARGIN * scale;
++
++        var cap_x = half;
++        var cap_y = half;
++        var cap_w = double.max (stroke * 4.0, width - stroke);
++        var cap_h = double.max (stroke * 4.0, height - stroke - lip - bottom_shadow);
++        var cap_r = double.max (0.0, outer_radius - half);
 +
 +        ctx.save ();
 +        ctx.set_operator (Cairo.Operator.OVER);
 +
-+        // Subtle Pantheon 8 frosted tile backing (understated neutral lift + soft accent wash)
-+        Drawing.Utilities.cairo_rounded_rectangle (
-+            ctx,
-+            half,
-+            half,
-+            width - stroke,
-+            height - stroke,
-+            radius
-+        );
-+
-+        if (is_dark) {
-+            ctx.set_source_rgba (1.0, 1.0, 1.0, 0.08);
-+            ctx.fill_preserve ();
-+            ctx.set_source_rgba (ar, ag, ab, 0.07);
-+            ctx.fill_preserve ();
-+        } else {
-+            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.04);
-+            ctx.fill_preserve ();
-+            ctx.set_source_rgba (ar, ag, ab, 0.09);
-+            ctx.fill_preserve ();
++        // Directional downward contact shadow under the raised 3D keycap (reinforces ShadowEffect)
++        double[] shadow_offsets = { 1.0 * scale, 2.0 * scale, 2.8 * scale };
++        double[] shadow_alphas_dark = { 0.36, 0.24, 0.12 };
++        double[] shadow_alphas_light = { 0.16, 0.10, 0.05 };
++        for (int i = 0; i < shadow_offsets.length; i++) {
++            var sy = cap_y + lip + shadow_offsets[i];
++            if (sy + cap_h <= height) {
++                Drawing.Utilities.cairo_rounded_rectangle (ctx, cap_x, sy, cap_w, cap_h, cap_r);
++                if (is_dark) {
++                    ctx.set_source_rgba (0.0, 0.0, 0.0, shadow_alphas_dark[i]);
++                } else {
++                    ctx.set_source_rgba (12.0 / 255.0, 28.0 / 255.0, 54.0 / 255.0, shadow_alphas_light[i]);
++                }
++                ctx.fill ();
++            }
 +        }
 +
-+        // Crisp 1.5px elementary-native concentric accent focus/selection outline
-+        var sr = is_dark ? ar + (1.0 - ar) * 0.12 : ar;
-+        var sg = is_dark ? ag + (1.0 - ag) * 0.12 : ag;
-+        var sb = is_dark ? ab + (1.0 - ab) * 0.12 : ab;
++        // Physical 3D lower keycap edge bevel (tactile underside thickness)
++        Drawing.Utilities.cairo_rounded_rectangle (ctx, cap_x, cap_y + lip, cap_w, cap_h, cap_r);
++        if (is_dark) {
++            ctx.set_source_rgba (26.0 / 255.0, 30.0 / 255.0, 38.0 / 255.0, 0.98);
++        } else {
++            ctx.set_source_rgba (190.0 / 255.0, 199.0 / 255.0, 214.0 / 255.0, 0.98);
++        }
++        ctx.fill ();
++
++        // Raised convex tactile keycap top face with vertical top-lit bevel gradient
++        Drawing.Utilities.cairo_rounded_rectangle (ctx, cap_x, cap_y, cap_w, cap_h, cap_r);
++        var keycap_grad = new Cairo.Pattern.linear (0.0, cap_y, 0.0, cap_y + cap_h);
++        if (is_dark) {
++            keycap_grad.add_color_stop_rgba (0.0, 84.0 / 255.0, 91.0 / 255.0, 104.0 / 255.0, 0.96);
++            keycap_grad.add_color_stop_rgba (0.45, 64.0 / 255.0, 70.0 / 255.0, 81.0 / 255.0, 0.96);
++            keycap_grad.add_color_stop_rgba (1.0, 48.0 / 255.0, 52.0 / 255.0, 61.0 / 255.0, 0.97);
++        } else {
++            keycap_grad.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.99);
++            keycap_grad.add_color_stop_rgba (0.55, 249.0 / 255.0, 250.0 / 255.0, 253.0 / 255.0, 0.98);
++            keycap_grad.add_color_stop_rgba (1.0, 237.0 / 255.0, 241.0 / 255.0, 247.0 / 255.0, 0.97);
++        }
++        ctx.set_source (keycap_grad);
++        ctx.fill ();
++
++        // Crisp 1px outer dark rim wrapping raised keycap + lower bevel
++        Drawing.Utilities.cairo_rounded_rectangle (ctx, cap_x, cap_y, cap_w, cap_h + lip, cap_r);
 +        ctx.set_line_width (stroke);
-+        ctx.set_source_rgba (sr, sg, sb, is_dark ? 0.78 : 0.72);
++        ctx.set_source_rgba (0.0, 0.0, 0.0, is_dark ? 0.72 : 0.20);
 +        ctx.stroke ();
 +
-+        // Delicate 1px inner glass highlight matching Pantheon 8 controls
-+        var inner_stroke = 1.0 * monitor_scale;
-+        var inner_inset = stroke + inner_stroke / 2.0;
-+        if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++        // Razor-sharp 1px top white specular bevel edge fading cleanly down the sides
++        var inner_inset = stroke * 1.5;
++        if (cap_w > stroke * 4.0 && cap_h > stroke * 4.0) {
++            var inner_w = width - inner_inset * 2.0;
++            var inner_h = cap_h - stroke * 2.0;
 +            Drawing.Utilities.cairo_rounded_rectangle (
 +                ctx,
 +                inner_inset,
 +                inner_inset,
-+                width - inner_inset * 2.0,
-+                height - inner_inset * 2.0,
++                inner_w,
++                inner_h,
 +                double.max (0.0, outer_radius - inner_inset)
 +            );
-+            ctx.set_line_width (inner_stroke);
-+            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.10 : 0.65);
++            var spec_grad = new Cairo.Pattern.linear (0.0, inner_inset, 0.0, inner_inset + inner_h);
++            if (is_dark) {
++                spec_grad.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.44);
++                spec_grad.add_color_stop_rgba (0.20, 1.0, 1.0, 1.0, 0.14);
++                spec_grad.add_color_stop_rgba (0.85, 1.0, 1.0, 1.0, 0.06);
++                spec_grad.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.04);
++            } else {
++                spec_grad.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.98);
++                spec_grad.add_color_stop_rgba (0.25, 1.0, 1.0, 1.0, 0.52);
++                spec_grad.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.22);
++            }
++            ctx.set_line_width (stroke);
++            ctx.set_source (spec_grad);
 +            ctx.stroke ();
 +        }
 +
++        // Crisp Blueberry accent indicator pill at bottom center of keycap top face
++        var led_w = LED_WIDTH * scale;
++        var led_h = LED_HEIGHT * scale;
++        var led_x = (width - led_w) / 2.0;
++        var led_y = cap_y + cap_h - 4.7 * scale;
++        if (led_y > cap_y && led_w < cap_w) {
++            Drawing.Utilities.cairo_rounded_rectangle (ctx, led_x, led_y, led_w, led_h, led_h / 2.0);
++            var lr = is_dark ? ar + (1.0 - ar) * 0.16 : ar;
++            var lg = is_dark ? ag + (1.0 - ag) * 0.18 : ag;
++            var lb = is_dark ? ab + (1.0 - ab) * 0.12 : ab;
++            ctx.set_source_rgba (lr, lg, lb, is_dark ? 0.96 : 0.95);
++            ctx.fill ();
++        }
++
 +        ctx.restore ();
-+    }
+     }
  }
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
 new file mode 100644
-index 00000000..3de89442
+index 00000000..bbfa2466
 --- /dev/null
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,420 @@
 +/*
 + * Copyright 2026 elementary, Inc. <https://elementary.io>
 + * SPDX-License-Identifier: GPL-3.0-or-later
 + */
 +
 +/**
-+ * XFCE-style translucent ghost silhouette ("虚影") overlay shown while cycling
-+ * in WindowSwitcher.
++ * Pure-line hollow window outline preview shown while cycling in WindowSwitcher.
 + *
-+ * Layered directly below WindowSwitcher inside ui_group so it shows ONLY the
-+ * selected window's exact shape and screen position (multi-monitor aware) as a
-+ * light frosted translucent outline without raising, cloning, or covering the
-+ * current foreground windows.
++ * Layered directly below WindowSwitcher inside ui_group so it traces ONLY the
++ * selected window's exact shape and screen position (multi-monitor aware) using
++ * a tactile double-rim outline with 0% interior fill, leaving foreground windows
++ * completely crystal-clear and untinted.
 + */
 +public class Gala.WindowSwitcherPreview : Clutter.Actor {
 +    private const double GHOST_CORNER_RADIUS = 9.0;
-+    private const double BORDER_WIDTH = 2.0;
++    private const double GUARD_BORDER_WIDTH = 1.1;
++    private const double MAIN_BORDER_WIDTH = 2.2;
++    private const double INNER_BORDER_WIDTH = 1.0;
++    private const double DASH_LENGTH = 7.0;
++    private const double DASH_GAP = 5.0;
 +    private const uint TRANSITION_DURATION_MS = 90;
 +    private const uint8 FALLBACK_ACCENT_R = 0x36;
 +    private const uint8 FALLBACK_ACCENT_G = 0x89;
@@ -525,73 +686,146 @@ index 00000000..3de89442
 +                ab = accent.blue / 255.0;
 +            }
 +
-+            var stroke = BORDER_WIDTH * monitor_scale;
-+            var half = stroke / 2.0;
++            var scale = (double) monitor_scale;
 +            var max_radius = double.min (width, height) / 2.0;
 +            var outer_radius = square_corners
 +                ? 0.0
-+                : double.min (GHOST_CORNER_RADIUS * monitor_scale, max_radius);
-+            var shape_radius = double.max (0.0, outer_radius - half);
++                : double.min (GHOST_CORNER_RADIUS * scale, max_radius);
++
++            // Concentric pure-line double-rim stack (100% hollow interior, ZERO fill):
++            //   1. Outer 1px dark contrast guard (keeps outline crisp over bright white windows)
++            //   2. Main 2px rounded top-lit accent bevel stroke
++            //   3. Inner 1px delicate white specular bevel edge
++            var guard_w = GUARD_BORDER_WIDTH * scale;
++            var guard_inset = guard_w / 2.0;
++            var main_w = MAIN_BORDER_WIDTH * scale;
++            var main_inset = 0.9 * scale + main_w / 2.0;
++            var inner_w = INNER_BORDER_WIDTH * scale;
++            var inner_inset = 3.1 * scale + inner_w / 2.0;
++
++            var main_w_rect = double.max (0.0, width - main_inset * 2.0);
++            var main_h_rect = double.max (0.0, height - main_inset * 2.0);
++            var main_r = square_corners ? 0.0 : double.max (0.0, outer_radius - main_inset);
++            var main_perim = compute_perimeter (main_w_rect, main_h_rect, main_r);
 +
 +            ctx.save ();
 +            ctx.set_operator (Cairo.Operator.OVER);
-+
-+            // Airy translucent ghost fill so foreground windows remain clearly visible through it
-+            add_shape_path (ctx, half, half, width - stroke, height - stroke, shape_radius);
 +            if (minimized_style) {
-+                if (is_dark) {
-+                    ctx.set_source_rgba (1.0, 1.0, 1.0, 0.03);
-+                    ctx.fill_preserve ();
-+                    ctx.set_source_rgba (ar, ag, ab, 0.08);
-+                    ctx.fill_preserve ();
-+                } else {
-+                    ctx.set_source_rgba (ar, ag, ab, 0.08);
-+                    ctx.fill_preserve ();
-+                }
-+            } else {
-+                if (is_dark) {
-+                    ctx.set_source_rgba (1.0, 1.0, 1.0, 0.06);
-+                    ctx.fill_preserve ();
-+                    ctx.set_source_rgba (ar, ag, ab, 0.12);
-+                    ctx.fill_preserve ();
-+                } else {
-+                    ctx.set_source_rgba (ar, ag, ab, 0.12);
-+                    ctx.fill_preserve ();
-+                }
++                ctx.set_line_cap (Cairo.LineCap.ROUND);
 +            }
 +
-+            // Crisp rounded (or square when maximized/tiled) ghost silhouette outline
-+            ctx.set_line_width (stroke);
-+            if (minimized_style) {
-+                double[] dashes = { 6.0 * monitor_scale, 4.0 * monitor_scale };
-+                ctx.set_dash (dashes, 0.0);
-+                ctx.set_line_cap (Cairo.LineCap.ROUND);
-+                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.72 : 0.68);
++            // 1. Outer 1px dark contrast guard line
++            if (width > guard_inset * 2.0 && height > guard_inset * 2.0) {
++                var gw = width - guard_inset * 2.0;
++                var gh = height - guard_inset * 2.0;
++                var gr = square_corners ? 0.0 : double.max (0.0, outer_radius - guard_inset);
++                add_shape_path (ctx, guard_inset, guard_inset, gw, gh, gr);
++                ctx.set_line_width (guard_w);
++                apply_phase_locked_dash (ctx, scale, gw, gh, gr, main_perim);
++                ctx.set_source_rgba (0.0, 0.04, 0.12, minimized_style ? 0.36 : 0.48);
 +                ctx.stroke ();
-+                ctx.set_dash ({}, 0.0);
-+            } else {
-+                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.85 : 0.80);
-+                ctx.stroke ();
++            }
 +
-+                // Delicate inner glass highlight so the ghost silhouette reads crisply on any surface
-+                var inner_stroke = 1.0 * monitor_scale;
-+                var inner_inset = stroke + inner_stroke / 2.0;
-+                if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
-+                    add_shape_path (
-+                        ctx,
-+                        inner_inset,
-+                        inner_inset,
-+                        width - inner_inset * 2.0,
-+                        height - inner_inset * 2.0,
-+                        double.max (0.0, outer_radius - inner_inset)
++            // 2. Main 2px crisp rounded accent bevel stroke
++            if (main_w_rect > 0.0 && main_h_rect > 0.0) {
++                add_shape_path (ctx, main_inset, main_inset, main_w_rect, main_h_rect, main_r);
++                var accent_grad = new Cairo.Pattern.linear (0.0, main_inset, 0.0, height - main_inset);
++                var main_alpha = minimized_style ? 0.92 : 0.98;
++                if (is_dark) {
++                    accent_grad.add_color_stop_rgba (
++                        0.0,
++                        ar + (1.0 - ar) * 0.24,
++                        ag + (1.0 - ag) * 0.24,
++                        ab + (1.0 - ab) * 0.24,
++                        main_alpha
 +                    );
-+                    ctx.set_line_width (inner_stroke);
-+                    ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.22 : 0.55);
-+                    ctx.stroke ();
++                    accent_grad.add_color_stop_rgba (
++                        1.0,
++                        ar * 0.92,
++                        ag * 0.94,
++                        ab * 0.98,
++                        main_alpha
++                    );
++                } else {
++                    accent_grad.add_color_stop_rgba (
++                        0.0,
++                        ar + (1.0 - ar) * 0.18,
++                        ag + (1.0 - ag) * 0.18,
++                        ab + (1.0 - ab) * 0.18,
++                        main_alpha
++                    );
++                    accent_grad.add_color_stop_rgba (
++                        1.0,
++                        ar * 0.88,
++                        ag * 0.91,
++                        ab * 0.96,
++                        main_alpha
++                    );
 +                }
++                ctx.set_line_width (main_w);
++                apply_phase_locked_dash (ctx, scale, main_w_rect, main_h_rect, main_r, main_perim);
++                ctx.set_source (accent_grad);
++                ctx.stroke ();
++            }
++
++            // 3. Inner 1px delicate white specular bevel line (interior stays 100% transparent)
++            if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++                var iw = width - inner_inset * 2.0;
++                var ih = height - inner_inset * 2.0;
++                var ir = square_corners ? 0.0 : double.max (0.0, outer_radius - inner_inset);
++                add_shape_path (ctx, inner_inset, inner_inset, iw, ih, ir);
++                var spec_grad = new Cairo.Pattern.linear (0.0, inner_inset, 0.0, height - inner_inset);
++                var min_factor = minimized_style ? 0.80 : 1.0;
++                if (is_dark) {
++                    spec_grad.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.74 * min_factor);
++                    spec_grad.add_color_stop_rgba (0.5, 1.0, 1.0, 1.0, 0.46 * min_factor);
++                    spec_grad.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.28 * min_factor);
++                } else {
++                    spec_grad.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.84 * min_factor);
++                    spec_grad.add_color_stop_rgba (0.5, 1.0, 1.0, 1.0, 0.58 * min_factor);
++                    spec_grad.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.36 * min_factor);
++                }
++                ctx.set_line_width (inner_w);
++                apply_phase_locked_dash (ctx, scale, iw, ih, ir, main_perim);
++                ctx.set_source (spec_grad);
++                ctx.stroke ();
++            }
++
++            if (minimized_style) {
++                ctx.set_dash ({}, 0.0);
 +            }
 +
 +            ctx.restore ();
++        }
++
++        private void apply_phase_locked_dash (
++            Cairo.Context ctx,
++            double scale,
++            double w,
++            double h,
++            double r,
++            double reference_perim
++        ) {
++            if (!minimized_style) {
++                ctx.set_dash ({}, 0.0);
++                return;
++            }
++
++            var ratio = 1.0;
++            if (reference_perim > 1.0) {
++                var ring_perim = compute_perimeter (w, h, r);
++                if (ring_perim > 1.0) {
++                    ratio = ring_perim / reference_perim;
++                }
++            }
++
++            double[] dashes = { DASH_LENGTH * scale * ratio, DASH_GAP * scale * ratio };
++            ctx.set_dash (dashes, 0.0);
++        }
++
++        private static double compute_perimeter (double w, double h, double r) {
++            var clamped_r = double.min (r, double.min (w, h) / 2.0);
++            return 2.0 * (w + h) - (8.0 - 2.0 * Math.PI) * clamped_r;
 +        }
 +
 +        private static void add_shape_path (

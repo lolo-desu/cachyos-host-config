@@ -6,8 +6,9 @@ set -euo pipefail
 #   1. MultitaskingView mid-animation window-switch restack fix
 #   2. Ignore unmapped/zero-sized Wayland windows in get_mru_window() + recalculate on window.shown
 #   3. Load /usr/local/lib/gala/plugins overrides before /usr/lib/gala/plugins
-#   4. Native Pantheon 8 Alt+Tab WindowSwitcher: no bottom caption text, frosted glass card with
-#      concentric 16px/8px rounded highlight, and XFCE-style translucent ghost silhouette preview
+#   4. Semi-skeuomorphic Pantheon 8 Alt+Tab WindowSwitcher (Plan D + Line 1): no bottom caption,
+#      concentric 16px/8px recessed frosted dock track + raised 3D tactile keycap selected tile,
+#      and 100% hollow pure-line double-rim window outline preview (0% interior fill)
 #
 # Installs a user-level systemd drop-in for io.elementary.gala@wayland.service so it survives
 # pacman upgrades and does NOT touch system /usr/lib/libgala.so.0 or interrupt the live Wayland session.
