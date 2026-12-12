@@ -64,6 +64,42 @@ if has_schema io.elementary.desktop.wm.behavior; then
     'io.elementary.wingpanel --toggle-indicator=app-launcher'
 fi
 
+echo "==> Configuring Workspace (Super+1..9), Dock (Super+F1..F9), and New Workspace (Super+~)..."
+# Clear <Super>F1 conflict from Help media key
+gsettings set org.gnome.settings-daemon.plugins.media-keys help "[]"
+
+# Rebind Dock slots 1..9 to Super+F1..F9 (schema defines launch-dock-1..9)
+# Small delay avoids async ShellKeyGrabber race in io.elementary.dock
+if has_schema io.elementary.dock.keybindings; then
+  for i in $(seq 1 9); do
+    gsettings set io.elementary.dock.keybindings "launch-dock-${i}" "['<Super>F${i}']"
+    sleep 0.1
+  done
+fi
+
+# Clear GNOME Shell <Super>1..9 bindings if schema is installed
+if has_schema org.gnome.shell.keybindings; then
+  for i in $(seq 1 9); do
+    gsettings set org.gnome.shell.keybindings "switch-to-application-${i}" "[]"
+  done
+fi
+
+# Bind Super+1..9 -> Virtual Workspaces 1..9
+for i in $(seq 1 9); do
+  gsettings set org.gnome.desktop.wm.keybindings "switch-to-workspace-${i}" "['<Super>${i}']"
+done
+
+# Free Super+grave (~) from switch-group (keep Alt+Above_Tab for same-app window switching)
+gsettings set org.gnome.desktop.wm.keybindings switch-group "['<Alt>Above_Tab']"
+gsettings set org.gnome.desktop.wm.keybindings switch-group-backward "['<Shift><Alt>Above_Tab']"
+
+# Bind Super+grave (~) -> New Workspace (trailing dynamic workspace)
+# Set in both org.gnome (active in Mutter 51) and io.elementary (Switchboard UI parity)
+gsettings set org.gnome.desktop.wm.keybindings switch-to-workspace-last "['<Super>grave', '<Super>End', '<Super>0']"
+if has_schema io.elementary.desktop.wm.keybindings; then
+  gsettings set io.elementary.desktop.wm.keybindings switch-to-workspace-last "['<Super>grave', '<Super>End', '<Super>0']"
+fi
+
 echo "==> Applying custom Super shortcuts (T / Return / V / Shift+S)..."
 CUSTOM_BASE="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
 gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "[
@@ -106,4 +142,13 @@ printf '  www:             %s\n' "$(gsettings get org.gnome.settings-daemon.plug
 printf '  home:            %s\n' "$(gsettings get org.gnome.settings-daemon.plugins.media-keys home)"
 if has_schema io.elementary.desktop.wm.keybindings; then
   printf '  panel-main-menu: %s\n' "$(gsettings get io.elementary.desktop.wm.keybindings panel-main-menu)"
+  printf '  workspace-last:  %s\n' "$(gsettings get io.elementary.desktop.wm.keybindings switch-to-workspace-last)"
+fi
+printf '  workspace-1..9:  %s .. %s\n' \
+  "$(gsettings get org.gnome.desktop.wm.keybindings switch-to-workspace-1)" \
+  "$(gsettings get org.gnome.desktop.wm.keybindings switch-to-workspace-9)"
+if has_schema io.elementary.dock.keybindings; then
+  printf '  dock-1..9:       %s .. %s\n' \
+    "$(gsettings get io.elementary.dock.keybindings launch-dock-1)" \
+    "$(gsettings get io.elementary.dock.keybindings launch-dock-9)"
 fi

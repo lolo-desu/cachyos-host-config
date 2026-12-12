@@ -34,7 +34,8 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 ```text
 .
 ├── fcitx5/
-│   └── classicui.conf              # Fcitx5 ClassicUI font & elementary-pantheon light/dark theme
+│   ├── classicui.conf              # Fcitx5 ClassicUI font & elementary-pantheon light/dark theme
+│   └── quickphrase.conf            # Disable Super+grave QuickPhrase trigger (frees Win+~ for New Workspace)
 ├── fontconfig/
 │   └── fonts.conf                  # IBM Plex Sans SC + Maple Mono NF CN + BlexMono Nerd Font
 ├── gtk-4.0/
@@ -82,8 +83,8 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 ### 4. Keyboard Fn-Key Mode Fix (`modprobe.d/hid_apple.conf`)
 - Sets `options hid_apple fnmode=2` for mechanical keyboards exposing Apple USB HID ID `05ac:024f` (such as **GS3104T-PRO**), making `F1`–`F12` act as standard function keys by default and media keys with `Fn`.
 
-### 5. Fcitx5 & Satty (`fcitx5/classicui.conf`, `satty/config.toml`)
-- **Fcitx5**: Horizontal candidate list, mouse-wheel paging, `IBM Plex Sans` fonts, Wayland fractional scaling enabled, paired with `elementary-pantheon` / `elementary-pantheon-dark` adaptive themes.
+### 5. Fcitx5 & Satty (`fcitx5/classicui.conf`, `fcitx5/quickphrase.conf`, `satty/config.toml`)
+- **Fcitx5**: Horizontal candidate list, mouse-wheel paging, `IBM Plex Sans` fonts, Wayland fractional scaling enabled, paired with `elementary-pantheon` / `elementary-pantheon-dark` adaptive themes; `quickphrase.conf` disables the `Super+grave` QuickPhrase trigger (`TriggerKey=`) so `Super + ~` cleanly opens a new workspace.
 - **Satty**: Rounded corners (`12px`), `arrow` initial tool, `wl-copy` integration, and instant copy-and-exit on `Enter` or right-click.
 
 ### 6. Pantheon `gsettings` & Custom `Super` Shortcuts (`scripts/apply-pantheon-settings.sh`)
@@ -100,6 +101,9 @@ Applies fonts (`IBM Plex Sans 10`, `Maple Mono NF CN 10`, titlebar, Terminal, Co
 | `Super + Enter` | Terminal | `io.elementary.terminal` |
 | `Super + V` | Clipboard Manager | `~/.local/bin/pantheon-clip-ui` *(from `pantheon-tools`)* |
 | `Super + Shift + S` | Snipaste Screenshot | `~/.local/bin/pantheon-snip` *(from `pantheon-tools`)* |
+| `Super + 1..9` | Switch Virtual Workspace 1–9 | `wm.keybindings switch-to-workspace-1..9` |
+| `Super + F1..F9` | Launch / Switch Dock Apps 1–9 | `io.elementary.dock.keybindings launch-dock-1..9` |
+| `Super + ~` | New Workspace | `switch-to-workspace-last` (`['<Super>grave', '<Super>End', '<Super>0']`) |
 
 ---
 
@@ -114,6 +118,7 @@ cd cachyos-pantheon-dotfiles
 install -Dm644 fontconfig/fonts.conf    ~/.config/fontconfig/fonts.conf
 install -Dm644 gtk-4.0/gtk.css          ~/.config/gtk-4.0/gtk.css
 install -Dm644 fcitx5/classicui.conf    ~/.config/fcitx5/conf/classicui.conf
+install -Dm644 fcitx5/quickphrase.conf  ~/.config/fcitx5/conf/quickphrase.conf
 install -Dm644 sunshine/sunshine.conf   ~/.config/sunshine/sunshine.conf
 install -Dm644 satty/config.toml        ~/.config/satty/config.toml
 
