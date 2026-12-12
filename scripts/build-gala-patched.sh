@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build and install patched Gala 8.6.2 binary into /usr/local/bin/gala
+# matching Arch/CachyOS's gala 8.6.2-4.1 (Mutter 51) + mid-animation window switch restack fix.
+#
+# Installs a user-level systemd drop-in for io.elementary.gala@wayland.service so it survives
+# pacman upgrades and does NOT touch system /usr/lib/libgala.so.0 or interrupt the live Wayland session.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PATCH_FILE="${SCRIPT_DIR}/../patches/gala-multitaskingview-mid-animation-restack.patch"
+TAG="${GALA_TAG:-8.6.2}"
+DROPIN_DIR="${HOME}/.config/systemd/user/io.elementary.gala@wayland.service.d"
+DROPIN_FILE="${DROPIN_DIR}/fix-overview-switch.conf"
+
+WORKDIR="$(mktemp -d)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+git clone --depth 1 https://gitlab.archlinux.org/archlinux/packaging/packages/gala.git "$WORKDIR/arch"
+git clone --filter=blob:none https://github.com/elementary/gala.git "$WORKDIR/src"
+git -C "$WORKDIR/src" checkout "$TAG"
+
+# Apply the exact Arch/CachyOS 8.6.2-4.1 base patches (including Mutter 51 support)
+git -C "$WORKDIR/src" cherry-pick -n \
+  736331b205c8c02b333d4ba6d0310a5b33ff84fe \
+  8d33bc9cecc19f260957d31618746faf11278921 \
+  89e217eb1b1e17071520fc5d73573e73e6043495 \
+  7aefbba6b7c35cc5b16efc8d5ea24bc2c6e682ea \
+  0fa3daaa43ac8c832952d45acb558266d96bd3db
+git -C "$WORKDIR/src" apply "$WORKDIR/arch/gala-fix-logout-crash.patch"
+git -C "$WORKDIR/src" apply "$WORKDIR/arch/gala-mutter51.patch"
+
+# Apply mid-animation MultitaskingView restack fix
+git -C "$WORKDIR/src" apply "$PATCH_FILE"
+
+# Configure with --prefix=/usr so PLUGINDIR (/usr/lib/gala/plugins) and LOCALEDIR (/usr/share/locale)
+# match system Gala, then stage via --destdir so Meson strips build-tree RPATH and sets install_rpath.
+meson setup "$WORKDIR/build" "$WORKDIR/src" \
+  --prefix=/usr \
+  --libexecdir=lib \
+  --sbindir=bin \
+  --buildtype=release \
+  --auto-features=enabled \
+  -Db_pie=true
+
+meson compile -C "$WORKDIR/build"
+meson install -C "$WORKDIR/build" --destdir "$WORKDIR/destdir"
+
+BIN="$WORKDIR/destdir/usr/bin/gala"
+if ldd -r "$BIN" 2>&1 | grep -E "undefined|not found"; then
+  echo "ERROR: Unresolved symbols or missing shared libraries in built gala binary!" >&2
+  exit 1
+fi
+
+sudo install -Dm755 "$BIN" /usr/local/bin/gala
+
+mkdir -p "$DROPIN_DIR"
+cat > "$DROPIN_FILE" <<'EOF'
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/gala
+EOF
+
+systemctl --user daemon-reload
+
+echo "Installed /usr/local/bin/gala and systemd drop-in $DROPIN_FILE."
+echo "NOTE: Gala was NOT restarted (restarting terminates Wayland). Re-login or reboot to activate."

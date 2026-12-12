@@ -1,0 +1,70 @@
+diff --git a/src/Widgets/MultitaskingView/WindowCloneContainer.vala b/src/Widgets/MultitaskingView/WindowCloneContainer.vala
+index 23e6f4f5..3d9b1996 100644
+--- a/src/Widgets/MultitaskingView/WindowCloneContainer.vala
++++ b/src/Widgets/MultitaskingView/WindowCloneContainer.vala
+@@ -40,9 +40,8 @@ public class Gala.WindowCloneContainer : Widget {
+         var to_remove = new HashTable<Meta.Window, WindowClone> (null, null);
+ 
+         for (uint i = 0; i < removed; i++) {
+-            var window_clone = (WindowClone) get_child_at_index ((int) position);
++            var window_clone = (WindowClone) get_child_at_index ((int) (position + i));
+             to_remove[window_clone.window] = window_clone;
+-            remove_child (window_clone);
+         }
+ 
+         for (int i = (int) position; i < position + added; i++) {
+@@ -55,9 +54,14 @@ public class Gala.WindowCloneContainer : Widget {
+                 clone.selected.connect ((_clone) => window_selected (_clone.window));
+                 clone.request_reposition.connect (() => reflow (false));
+                 bind_property ("monitor-scale", clone, "monitor-scale");
++                insert_child_at_index (clone, i);
++            } else if (get_child_at_index (i) != clone) {
++                set_child_at_index (clone, i);
+             }
++        }
+ 
+-            insert_child_at_index (clone, i);
++        foreach (var window_clone in to_remove.get_values ()) {
++            remove_child (window_clone);
+         }
+ 
+         // Don't reflow if only the sorting changed
+@@ -89,6 +93,12 @@ public class Gala.WindowCloneContainer : Widget {
+         switch (action) {
+             case MULTITASKING_VIEW:
+                 opened = to > 0.5;
++                if (!opened) {
++                    // When closing mid-animation (e.g. clicking another window before the opening
++                    // animation finishes), GestureController is already running so start_progress ()
++                    // is skipped. Restack here so the newly activated window animates on top.
++                    windows.sort ();
++                }
+                 break;
+ 
+             case SWITCH_WORKSPACE:
+diff --git a/src/WindowListModel.vala b/src/WindowListModel.vala
+index d709ce81..5b3ddc50 100644
+--- a/src/WindowListModel.vala
++++ b/src/WindowListModel.vala
+@@ -146,12 +146,19 @@ public class Gala.WindowListModel : Object, ListModel {
+ 
+     public void sort () {
+         if (sort_mode == STACKING) {
++            var changed = false;
+             int i = 0;
+             foreach (var window in get_sorted_windows ()) {
+-                windows[i++] = window;
++                if (windows[i] != window) {
++                    windows[i] = window;
++                    changed = true;
++                }
++                i++;
+             }
+ 
+-            items_changed (0, windows.size, windows.size);
++            if (changed) {
++                items_changed (0, windows.size, windows.size);
++            }
+         }
+     }
+ 
