@@ -1,0 +1,779 @@
+diff --git a/src/Widgets/WindowSwitcher/WindowSwitcher.vala b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
+index bcc61d5f..90e68950 100644
+--- a/src/Widgets/WindowSwitcher/WindowSwitcher.vala
++++ b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
+@@ -9,6 +9,8 @@
+ 
+ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+     private const double GESTURE_STEP = 0.2;
++    private const int ICON_SPACING = 6;
++    private const int CARD_BORDER_RADIUS = WindowSwitcherIcon.HIGHLIGHT_BORDER_RADIUS + AbstractSwitcher.WRAPPER_PADDING;
+ 
+     public bool opened { get; private set; default = false; }
+ 
+@@ -18,6 +20,7 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+     private int previous_icon_index = 0;
+     private bool mouse_active = true;
+     private uint hover_timeout_id = 0;
++    private WindowSwitcherPreview preview;
+ 
+     private WindowSwitcherIcon? _current_icon = null;
+     private WindowSwitcherIcon? current_icon {
+@@ -35,8 +38,9 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+                 _current_icon.grab_key_focus ();
+             }
+ 
+-            var current_window = _current_icon != null ? _current_icon.window : null;
+-            caption_text = current_window != null ? current_window.title : "n/a";
++            if (opened) {
++                update_preview ();
++            }
+         }
+     }
+ 
+@@ -45,6 +49,33 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+     }
+ 
+     construct {
++        // Remove the bottom caption label added by AbstractSwitcher so the switcher
++        // displays icons only with symmetrical padding on all four sides.
++        unowned var caption_actor = container.get_next_sibling ();
++        if (caption_actor != null) {
++            remove_child (caption_actor);
++        }
++
++        // Replace AbstractSwitcher's effects so the outer card corner radius is
++        // mathematically concentric with WindowSwitcherIcon's rounded highlight.
++        clear_effects ();
++
++        var card_shadow = new ShadowEffect ("window-switcher", monitor_scale) {
++            border_radius = CARD_BORDER_RADIUS + 1,
++            shadow_opacity = 100
++        };
++        bind_property ("monitor-scale", card_shadow, "monitor-scale");
++        add_effect (card_shadow);
++
++        var card_blur = new BackgroundBlurEffect (40, CARD_BORDER_RADIUS, monitor_scale);
++        bind_property ("monitor-scale", card_blur, "monitor-scale");
++        add_effect (card_blur);
++
++        notify["monitor-scale"].connect (update_container_spacing);
++        update_container_spacing ();
++
++        preview = new WindowSwitcherPreview ();
++
+         gesture_controller = new GestureController (SWITCH_WINDOWS) {
+             overshoot_upper_clamp = int.MAX,
+             overshoot_lower_clamp = int.MIN,
+@@ -59,6 +90,132 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+         container.button_release_event.connect (container_mouse_release);
+     }
+ 
++    public override void destroy () {
++        if (hover_timeout_id != 0) {
++            Source.remove (hover_timeout_id);
++            hover_timeout_id = 0;
++        }
++
++        if (preview != null) {
++            preview.clear ();
++            unowned var preview_parent = preview.get_parent ();
++            if (preview_parent != null) {
++                preview_parent.remove_child (preview);
++            }
++            preview.destroy ();
++            preview = null;
++        }
++
++        base.destroy ();
++    }
++
++    private void update_container_spacing () {
++        var flow_layout = container.layout_manager as Clutter.FlowLayout;
++        if (flow_layout != null) {
++            var spacing = Utils.scale_to_int (ICON_SPACING, monitor_scale);
++            flow_layout.column_spacing = spacing;
++            flow_layout.row_spacing = spacing;
++        }
++    }
++
++    protected override void draw (Cairo.Context ctx, int width, int height) {
++        var background_color = Drawing.Color.LIGHT_BACKGROUND;
++        var border_color = Drawing.Color.LIGHT_BORDER;
++        var highlight_color = Drawing.Color.LIGHT_HIGHLIGHT;
++
++        if (Drawing.StyleManager.get_instance ().prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK) {
++            background_color = Drawing.Color.DARK_BACKGROUND;
++            border_color = Drawing.Color.DARK_BORDER;
++            highlight_color = Drawing.Color.DARK_HIGHLIGHT;
++        }
++
++        ctx.save ();
++        ctx.set_operator (Cairo.Operator.CLEAR);
++        ctx.paint ();
++        ctx.restore ();
++
++        if (width <= 0 || height <= 0) {
++            return;
++        }
++
++        ctx.save ();
++        ctx.set_operator (Cairo.Operator.SOURCE);
++
++        var stroke_width = Utils.scale_to_int (1, monitor_scale);
++        var outer_radius = Utils.scale_to_int (CARD_BORDER_RADIUS, monitor_scale);
++        Drawing.Utilities.cairo_rounded_rectangle (
++            ctx,
++            stroke_width / 2.0,
++            stroke_width / 2.0,
++            width - stroke_width,
++            height - stroke_width,
++            double.max (0.0, outer_radius - stroke_width / 2.0)
++        );
++
++        ctx.set_source_rgba (
++            background_color.red / 255.0,
++            background_color.green / 255.0,
++            background_color.blue / 255.0,
++            0.6
++        );
++        ctx.fill_preserve ();
++
++        ctx.set_line_width (stroke_width);
++        ctx.set_source_rgba (
++            border_color.red / 255.0,
++            border_color.green / 255.0,
++            border_color.blue / 255.0,
++            border_color.alpha / 255.0
++        );
++        ctx.stroke ();
++
++        Drawing.Utilities.cairo_rounded_rectangle (
++            ctx,
++            stroke_width * 1.5,
++            stroke_width * 1.5,
++            width - stroke_width * 3,
++            height - stroke_width * 3,
++            double.max (0.0, outer_radius - stroke_width * 1.5)
++        );
++
++        ctx.set_line_width (stroke_width);
++        ctx.set_source_rgba (
++            highlight_color.red / 255.0,
++            highlight_color.green / 255.0,
++            highlight_color.blue / 255.0,
++            0.3
++        );
++        ctx.stroke ();
++        ctx.restore ();
++    }
++
++    private void ensure_preview_layer () {
++        unowned var parent = get_parent ();
++        if (parent == null || preview == null) {
++            return;
++        }
++
++        if (preview.get_parent () != parent) {
++            unowned var old_parent = preview.get_parent ();
++            if (old_parent != null) {
++                old_parent.remove_child (preview);
++            }
++            parent.insert_child_below (preview, this);
++        } else {
++            parent.set_child_below_sibling (preview, this);
++        }
++    }
++
++    private void update_preview () {
++        if (!opened || preview == null) {
++            return;
++        }
++
++        ensure_preview_layer ();
++        var current_window = _current_icon != null ? _current_icon.window : null;
++        preview.show_window (current_window);
++    }
++
+     public void propagate (GestureTarget.UpdateType update_type, GestureAction action, double progress) {
+         if (update_type != UPDATE || container.get_n_children () == 0) {
+             return;
+@@ -272,14 +429,22 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+         }
+ 
+         opened = show;
+-        if (show && modal_proxy == null) {
+-            modal_proxy = wm.push_modal (get_stage (), true);
+-            modal_proxy.allow_actions (SWITCH_WINDOWS | LOCATE_POINTER | MEDIA_KEYS);
+-        } else if (modal_proxy != null) {
+-            wm.pop_modal (modal_proxy);
+-            modal_proxy = null;
++        if (show) {
++            if (modal_proxy == null) {
++                modal_proxy = wm.push_modal (get_stage (), true);
++                modal_proxy.allow_actions (SWITCH_WINDOWS | LOCATE_POINTER | MEDIA_KEYS);
++            }
++            update_preview ();
++        } else {
++            if (preview != null) {
++                preview.clear ();
++            }
++            if (modal_proxy != null) {
++                wm.pop_modal (modal_proxy);
++                modal_proxy = null;
+ 
+-            get_stage ().set_key_focus (null);
++                get_stage ().set_key_focus (null);
++            }
+         }
+ 
+         save_easing_state ();
+@@ -293,14 +458,14 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+             return;
+         }
+ 
+-        var window = current_icon.window;
+-        if (window == null) {
+-            return;
++        if (preview != null) {
++            preview.clear ();
+         }
+ 
+-        if (!cancel) {
++        var window = current_icon != null ? current_icon.window : null;
++        if (window != null && !cancel) {
+             unowned var workspace = window.get_workspace ();
+-            if (workspace != wm.get_display ().get_workspace_manager ().get_active_workspace ()) {
++            if (workspace != null && workspace != wm.get_display ().get_workspace_manager ().get_active_workspace ()) {
+                 workspace.activate_with_focus (window, time);
+             } else {
+                 window.activate (time);
+diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
+index be5c6651..c795968a 100644
+--- a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
++++ b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
+@@ -3,18 +3,27 @@
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  */
+ 
+-public class Gala.WindowSwitcherIcon : Clutter.Actor {
++public class Gala.WindowSwitcherIcon : CanvasActor {
+     private const int ICON_SIZE = 64;
+-    private const int WRAPPER_BORDER_RADIUS = 3;
++    private const int ICON_PADDING = 10;
++    public const int HIGHLIGHT_BORDER_RADIUS = 10;
++    private const double HIGHLIGHT_STROKE_WIDTH = 2.0;
++    private const uint8 FALLBACK_ACCENT_R = 0x36;
++    private const uint8 FALLBACK_ACCENT_G = 0x89;
++    private const uint8 FALLBACK_ACCENT_B = 0xe6;
+ 
+     public Meta.Window window { get; construct; }
+     public float monitor_scale { get; construct set; }
++
++    private bool _selected = false;
+     public bool selected {
++        get {
++            return _selected;
++        }
+         set {
+-            if (value) {
+-                background_color = Drawing.StyleManager.get_instance ().theme_accent_color;
+-            } else {
+-                background_color = { 0, 0, 0, 0 };
++            if (_selected != value) {
++                _selected = value;
++                content.invalidate ();
+             }
+ 
+             get_accessible ().notify_state_change (Atk.StateType.SELECTED, value);
+@@ -22,6 +31,9 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+         }
+     }
+ 
++    private ulong color_scheme_id = 0;
++    private ulong accent_color_id = 0;
++
+     public WindowSwitcherIcon (Meta.Window window, float monitor_scale) {
+         Object (window: window, monitor_scale: monitor_scale);
+     }
+@@ -32,21 +44,38 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+ 
+         reload_icon ();
+ 
+-        var rounded_corners_effect = new RoundedCornersEffect (WRAPPER_BORDER_RADIUS, monitor_scale);
+-        bind_property ("monitor-scale", rounded_corners_effect, "monitor-scale");
+-        add_effect (rounded_corners_effect);
++        unowned var style_manager = Drawing.StyleManager.get_instance ();
++        color_scheme_id = style_manager.notify["prefers-color-scheme"].connect (() => content.invalidate ());
++        accent_color_id = style_manager.notify["theme-accent-color"].connect (() => content.invalidate ());
+ 
+         get_accessible ().accessible_name = window.title;
+         get_accessible ().accessible_role = LIST_ITEM;
+         get_accessible ().notify_state_change (Atk.StateType.FOCUSABLE, true);
+ 
+-        notify["monitor-scale"].connect (reload_icon);
++        notify["monitor-scale"].connect (() => {
++            reload_icon ();
++            content.invalidate ();
++        });
++    }
++
++    public override void destroy () {
++        unowned var style_manager = Drawing.StyleManager.get_instance ();
++        if (color_scheme_id != 0) {
++            SignalHandler.disconnect (style_manager, color_scheme_id);
++            color_scheme_id = 0;
++        }
++        if (accent_color_id != 0) {
++            SignalHandler.disconnect (style_manager, accent_color_id);
++            accent_color_id = 0;
++        }
++
++        base.destroy ();
+     }
+ 
+     private void reload_icon () {
+         remove_all_children ();
+ 
+-        var margin = Utils.scale_to_int (AbstractSwitcher.WRAPPER_PADDING, monitor_scale);
++        var margin = Utils.scale_to_int (ICON_PADDING, monitor_scale);
+         var icon = new WindowIcon (window, Utils.scale_to_int (ICON_SIZE, monitor_scale)) {
+             margin_top = margin,
+             margin_right = margin,
+@@ -55,4 +84,72 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+         };
+         add_child (icon);
+     }
++
++    protected override void draw (Cairo.Context ctx, int width, int height) {
++        ctx.save ();
++        ctx.set_operator (Cairo.Operator.CLEAR);
++        ctx.paint ();
++        ctx.restore ();
++
++        if (!_selected || width <= 0 || height <= 0) {
++            return;
++        }
++
++        unowned var style_manager = Drawing.StyleManager.get_instance ();
++        var is_dark = style_manager.prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK;
++        var accent = style_manager.theme_accent_color;
++
++        double ar, ag, ab;
++        if (accent.red == 0 && accent.green == 0 && accent.blue == 0) {
++            ar = FALLBACK_ACCENT_R / 255.0;
++            ag = FALLBACK_ACCENT_G / 255.0;
++            ab = FALLBACK_ACCENT_B / 255.0;
++        } else {
++            ar = accent.red / 255.0;
++            ag = accent.green / 255.0;
++            ab = accent.blue / 255.0;
++        }
++
++        var stroke = HIGHLIGHT_STROKE_WIDTH * monitor_scale;
++        var half = stroke / 2.0;
++        var outer_radius = Utils.scale_to_int (HIGHLIGHT_BORDER_RADIUS, monitor_scale);
++        var radius = double.max (0.0, outer_radius - half);
++
++        ctx.save ();
++        ctx.set_operator (Cairo.Operator.OVER);
++
++        Drawing.Utilities.cairo_rounded_rectangle (
++            ctx,
++            half,
++            half,
++            width - stroke,
++            height - stroke,
++            radius
++        );
++
++        ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.22 : 0.16);
++        ctx.fill_preserve ();
++
++        ctx.set_line_width (stroke);
++        ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.92 : 0.90);
++        ctx.stroke ();
++
++        var inner_stroke = 1.0 * monitor_scale;
++        var inner_inset = stroke + inner_stroke / 2.0;
++        if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++            Drawing.Utilities.cairo_rounded_rectangle (
++                ctx,
++                inner_inset,
++                inner_inset,
++                width - inner_inset * 2.0,
++                height - inner_inset * 2.0,
++                double.max (0.0, outer_radius - inner_inset)
++            );
++            ctx.set_line_width (inner_stroke);
++            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.14 : 0.45);
++            ctx.stroke ();
++        }
++
++        ctx.restore ();
++    }
+ }
+diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
+new file mode 100644
+index 00000000..6676301d
+--- /dev/null
++++ b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
+@@ -0,0 +1,346 @@
++/*
++ * Copyright 2026 elementary, Inc. <https://elementary.io>
++ * SPDX-License-Identifier: GPL-3.0-or-later
++ */
++
++/**
++ * XFCE-style live window preview overlay shown while cycling in WindowSwitcher.
++ *
++ * Layered directly below WindowSwitcher inside ui_group so it previews buried
++ * windows at their exact global screen geometry (multi-monitor aware) without
++ * modifying real window stacking or focus until the user confirms.
++ */
++public class Gala.WindowSwitcherPreview : Clutter.Actor {
++    private const double FALLBACK_CORNER_RADIUS = 8.0;
++    private const double BORDER_WIDTH = 2.5;
++    private const uint8 FALLBACK_ACCENT_R = 0x36;
++    private const uint8 FALLBACK_ACCENT_G = 0x89;
++    private const uint8 FALLBACK_ACCENT_B = 0xe6;
++
++    private class PreviewFrameActor : CanvasActor {
++        public float monitor_scale { get; set; default = 1.0f; }
++        public bool square_corners { get; set; default = false; }
++        public bool fallback_fill { get; set; default = false; }
++
++        private ulong color_scheme_id = 0;
++        private ulong accent_color_id = 0;
++
++        construct {
++            reactive = false;
++
++            unowned var style_manager = Drawing.StyleManager.get_instance ();
++            color_scheme_id = style_manager.notify["prefers-color-scheme"].connect (() => content.invalidate ());
++            accent_color_id = style_manager.notify["theme-accent-color"].connect (() => content.invalidate ());
++        }
++
++        public override void destroy () {
++            unowned var style_manager = Drawing.StyleManager.get_instance ();
++            if (color_scheme_id != 0) {
++                SignalHandler.disconnect (style_manager, color_scheme_id);
++                color_scheme_id = 0;
++            }
++            if (accent_color_id != 0) {
++                SignalHandler.disconnect (style_manager, accent_color_id);
++                accent_color_id = 0;
++            }
++
++            base.destroy ();
++        }
++
++        protected override void draw (Cairo.Context ctx, int width, int height) {
++            ctx.save ();
++            ctx.set_operator (Cairo.Operator.CLEAR);
++            ctx.paint ();
++            ctx.restore ();
++
++            if (width <= 0 || height <= 0) {
++                return;
++            }
++
++            unowned var style_manager = Drawing.StyleManager.get_instance ();
++            var is_dark = style_manager.prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK;
++            var accent = style_manager.theme_accent_color;
++            double ar, ag, ab;
++            if (accent.red == 0 && accent.green == 0 && accent.blue == 0) {
++                ar = FALLBACK_ACCENT_R / 255.0;
++                ag = FALLBACK_ACCENT_G / 255.0;
++                ab = FALLBACK_ACCENT_B / 255.0;
++            } else {
++                ar = accent.red / 255.0;
++                ag = accent.green / 255.0;
++                ab = accent.blue / 255.0;
++            }
++
++            var stroke = BORDER_WIDTH * monitor_scale;
++            var half = stroke / 2.0;
++            var max_radius = double.min (width, height) / 2.0;
++            var outer_radius = square_corners
++                ? 0.0
++                : double.min (FALLBACK_CORNER_RADIUS * monitor_scale, max_radius);
++
++            ctx.save ();
++            ctx.set_operator (Cairo.Operator.OVER);
++
++            if (fallback_fill) {
++                add_shape_path (ctx, half, half, width - stroke, height - stroke, double.max (0.0, outer_radius - half));
++                if (is_dark) {
++                    ctx.set_source_rgba (0.11, 0.13, 0.16, 0.44);
++                } else {
++                    ctx.set_source_rgba (0.96, 0.97, 0.99, 0.48);
++                }
++                ctx.fill_preserve ();
++
++                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.14 : 0.10);
++                ctx.fill ();
++            }
++
++            // Crisp outer XFCE-style accent frame
++            add_shape_path (ctx, half, half, width - stroke, height - stroke, double.max (0.0, outer_radius - half));
++            ctx.set_line_width (stroke);
++            ctx.set_source_rgba (ar, ag, ab, 0.95);
++            ctx.stroke ();
++
++            // Subtle inner white highlight so the frame stands out on dark & bright windows alike
++            var inner_stroke = 1.0 * monitor_scale;
++            var inner_inset = stroke + inner_stroke / 2.0;
++            if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++                add_shape_path (
++                    ctx,
++                    inner_inset,
++                    inner_inset,
++                    width - inner_inset * 2.0,
++                    height - inner_inset * 2.0,
++                    double.max (0.0, outer_radius - inner_inset)
++                );
++                ctx.set_line_width (inner_stroke);
++                ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.35 : 0.65);
++                ctx.stroke ();
++            }
++
++            ctx.restore ();
++        }
++
++        private static void add_shape_path (
++            Cairo.Context ctx,
++            double x,
++            double y,
++            double w,
++            double h,
++            double radius
++        ) {
++            if (radius <= 0.5) {
++                ctx.rectangle (x, y, w, h);
++            } else {
++                Drawing.Utilities.cairo_rounded_rectangle (ctx, x, y, w, h, radius);
++            }
++        }
++    }
++
++    private Meta.Window? previewed_window = null;
++    private Meta.WindowActor? previewed_actor = null;
++    private Clutter.Clone? window_clone = null;
++    private PreviewFrameActor frame_actor;
++
++    private ulong unmanaging_id = 0;
++    private ulong unmanaged_id = 0;
++    private ulong position_changed_id = 0;
++    private ulong size_changed_id = 0;
++    private ulong minimized_id = 0;
++    private ulong fullscreen_id = 0;
++    private ulong max_h_id = 0;
++    private ulong max_v_id = 0;
++    private ulong actor_destroy_id = 0;
++
++    construct {
++        reactive = false;
++        visible = false;
++
++        frame_actor = new PreviewFrameActor () {
++            visible = false
++        };
++        add_child (frame_actor);
++    }
++
++    public override void destroy () {
++        clear ();
++        base.destroy ();
++    }
++
++    public void show_window (Meta.Window? window) {
++        if (window == previewed_window && visible) {
++            update_geometry ();
++            return;
++        }
++
++        clear ();
++
++        if (window == null) {
++            return;
++        }
++
++        previewed_window = window;
++        unmanaging_id = window.unmanaging.connect (on_window_closing);
++        unmanaged_id = window.unmanaged.connect (on_window_closing);
++        position_changed_id = window.position_changed.connect (update_geometry);
++        size_changed_id = window.size_changed.connect (update_geometry);
++        minimized_id = window.notify["minimized"].connect (rebuild_preview);
++        fullscreen_id = window.notify["fullscreen"].connect (update_geometry);
++        max_h_id = window.notify["maximized-horizontally"].connect (update_geometry);
++        max_v_id = window.notify["maximized-vertically"].connect (update_geometry);
++
++        rebuild_preview ();
++    }
++
++    public void clear () {
++        disconnect_window_signals ();
++        clear_clone ();
++
++        previewed_window = null;
++        frame_actor.visible = false;
++        visible = false;
++    }
++
++    private void on_window_closing () {
++        clear ();
++    }
++
++    private void disconnect_window_signals () {
++        if (previewed_window == null) {
++            return;
++        }
++
++        if (unmanaging_id != 0) {
++            SignalHandler.disconnect (previewed_window, unmanaging_id);
++            unmanaging_id = 0;
++        }
++        if (unmanaged_id != 0) {
++            SignalHandler.disconnect (previewed_window, unmanaged_id);
++            unmanaged_id = 0;
++        }
++        if (position_changed_id != 0) {
++            SignalHandler.disconnect (previewed_window, position_changed_id);
++            position_changed_id = 0;
++        }
++        if (size_changed_id != 0) {
++            SignalHandler.disconnect (previewed_window, size_changed_id);
++            size_changed_id = 0;
++        }
++        if (minimized_id != 0) {
++            SignalHandler.disconnect (previewed_window, minimized_id);
++            minimized_id = 0;
++        }
++        if (fullscreen_id != 0) {
++            SignalHandler.disconnect (previewed_window, fullscreen_id);
++            fullscreen_id = 0;
++        }
++        if (max_h_id != 0) {
++            SignalHandler.disconnect (previewed_window, max_h_id);
++            max_h_id = 0;
++        }
++        if (max_v_id != 0) {
++            SignalHandler.disconnect (previewed_window, max_v_id);
++            max_v_id = 0;
++        }
++    }
++
++    private void clear_clone () {
++        if (previewed_actor != null && actor_destroy_id != 0) {
++            SignalHandler.disconnect (previewed_actor, actor_destroy_id);
++            actor_destroy_id = 0;
++        }
++        previewed_actor = null;
++
++        if (window_clone != null) {
++            if (window_clone.get_parent () == this) {
++                remove_child (window_clone);
++            }
++            window_clone.destroy ();
++            window_clone = null;
++        }
++    }
++
++    private void rebuild_preview () {
++        clear_clone ();
++
++        if (previewed_window == null) {
++            frame_actor.visible = false;
++            visible = false;
++            return;
++        }
++
++        var frame_rect = previewed_window.get_frame_rect ();
++        if (frame_rect.width <= 0 || frame_rect.height <= 0) {
++            frame_actor.visible = false;
++            visible = false;
++            return;
++        }
++
++        var window_actor = previewed_window.get_compositor_private () as Meta.WindowActor;
++        var buffer_rect = previewed_window.get_buffer_rect ();
++        var can_live_clone = !previewed_window.minimized &&
++            !previewed_window.is_hidden () &&
++            window_actor != null &&
++            !window_actor.is_destroyed () &&
++            window_actor.opacity > 0 &&
++            buffer_rect.width > 0 &&
++            buffer_rect.height > 0;
++
++        if (can_live_clone) {
++            previewed_actor = window_actor;
++            actor_destroy_id = window_actor.destroy.connect (() => {
++                clear_clone ();
++                if (previewed_window != null) {
++                    frame_actor.fallback_fill = true;
++                    frame_actor.content.invalidate ();
++                }
++            });
++
++            window_clone = new Clutter.Clone (window_actor) {
++                reactive = false
++            };
++            insert_child_below (window_clone, frame_actor);
++        }
++
++        frame_actor.fallback_fill = !can_live_clone;
++        frame_actor.visible = true;
++        visible = true;
++
++        update_geometry ();
++    }
++
++    private void update_geometry () {
++        if (previewed_window == null) {
++            return;
++        }
++
++        var frame_rect = previewed_window.get_frame_rect ();
++        if (frame_rect.width <= 0 || frame_rect.height <= 0) {
++            frame_actor.visible = false;
++            visible = false;
++            return;
++        }
++
++        if (window_clone != null) {
++            var buffer_rect = previewed_window.get_buffer_rect ();
++            if (buffer_rect.width > 0 && buffer_rect.height > 0) {
++                window_clone.set_position (buffer_rect.x, buffer_rect.y);
++                window_clone.set_size (buffer_rect.width, buffer_rect.height);
++            }
++        }
++
++        var monitor_index = previewed_window.get_monitor ();
++        var scale = monitor_index >= 0
++            ? Utils.get_ui_scaling_factor (previewed_window.display, monitor_index)
++            : 1.0f;
++
++        frame_actor.monitor_scale = scale;
++        frame_actor.square_corners = previewed_window.fullscreen ||
++            previewed_window.maximized_horizontally ||
++            previewed_window.maximized_vertically;
++        frame_actor.set_position (frame_rect.x, frame_rect.y);
++        frame_actor.set_size (frame_rect.width, frame_rect.height);
++        frame_actor.content.invalidate ();
++        frame_actor.visible = true;
++        visible = true;
++    }
++}
+diff --git a/src/meson.build b/src/meson.build
+index 4bfb3723..b1c418f2 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -82,6 +82,7 @@ gala_bin_sources = files(
+     'Widgets/WindowOverview.vala',
+     'Widgets/WindowSwitcher/WindowSwitcher.vala',
+     'Widgets/WindowSwitcher/WindowSwitcherIcon.vala',
++    'Widgets/WindowSwitcher/WindowSwitcherPreview.vala',
+ )
+ 
+ gala_bin = executable(
