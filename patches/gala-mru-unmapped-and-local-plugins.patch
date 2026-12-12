@@ -1,0 +1,152 @@
+diff --git a/src/InternalUtils.vala b/src/InternalUtils.vala
+index 25f30d0c..3db5c0cd 100644
+--- a/src/InternalUtils.vala
++++ b/src/InternalUtils.vala
+@@ -212,7 +212,10 @@ namespace Gala {
+             });
+ 
+             foreach (var window in list) {
+-                if (window.find_root_ancestor ().window_type == DOCK) {
++                var rect = window.get_frame_rect ();
++                if (window.minimized || window.is_hidden () || rect.width <= 0 || rect.height <= 0 ||
++                    window.find_root_ancestor ().window_type == DOCK
++                ) {
+                     continue;
+                 }
+ 
+diff --git a/src/Misc/PluginManager.vala b/src/Misc/PluginManager.vala
+index aa2ef833..7ba88c38 100644
+--- a/src/Misc/PluginManager.vala
++++ b/src/Misc/PluginManager.vala
+@@ -23,7 +23,10 @@ public class Gala.PluginManager : Object {
+ 
+     public string? window_switcher_provider { get; private set; default = null; }
+ 
++    private const string LOCAL_PLUGINDIR = "/usr/local/lib/gala/plugins";
++
+     private HashTable<string,Plugin> plugins;
++    private Gee.HashSet<string> loaded_modules;
+     private File plugin_dir;
+ 
+     private WindowManager? wm = null;
+@@ -32,6 +35,7 @@ public class Gala.PluginManager : Object {
+ 
+     private PluginManager () {
+         plugins = new HashTable<string,Plugin> (str_hash, str_equal);
++        loaded_modules = new Gee.HashSet<string> ();
+         load_later_plugins = new Gee.LinkedList<PluginInfo?> ();
+ 
+         if (!Module.supported ()) {
+@@ -39,26 +43,34 @@ public class Gala.PluginManager : Object {
+             return;
+         }
+ 
++        if (LOCAL_PLUGINDIR != Config.PLUGINDIR) {
++            load_plugins_from_dir (File.new_for_path (LOCAL_PLUGINDIR));
++        }
++
+         plugin_dir = File.new_for_path (Config.PLUGINDIR);
+-        if (!plugin_dir.query_exists ())
++        load_plugins_from_dir (plugin_dir);
++    }
++
++    private void load_plugins_from_dir (File dir) {
++        if (!dir.query_exists ())
+             return;
+ 
+         try {
+-            var enumerator = plugin_dir.enumerate_children (FileAttribute.STANDARD_NAME +
++            var enumerator = dir.enumerate_children (FileAttribute.STANDARD_NAME +
+                 "," + FileAttribute.STANDARD_CONTENT_TYPE, 0);
+             FileInfo info;
+             while ((info = enumerator.next_file ()) != null) {
+                 if (info.get_content_type () == "application/x-sharedlib")
+-                    load_module (info.get_name ());
++                    load_module (dir, info.get_name ());
+             }
+         } catch (Error e) {
+             warning (e.message);
+         }
+ 
+         try {
+-            plugin_dir.monitor_directory (FileMonitorFlags.NONE, null).changed.connect ((file, other_file, type) => {
++            dir.monitor_directory (FileMonitorFlags.NONE, null).changed.connect ((file, other_file, type) => {
+                 if (type == FileMonitorEvent.CREATED) {
+-                    load_module (file.get_basename ());
++                    load_module (dir, file.get_basename ());
+                 }
+             });
+         } catch (Error e) {
+@@ -66,8 +78,13 @@ public class Gala.PluginManager : Object {
+         }
+     }
+ 
+-    private bool load_module (string plugin_name) {
+-        var path = Path.build_filename (plugin_dir.get_path (), plugin_name);
++    private bool load_module (File dir, string plugin_name) {
++        if (plugin_name in loaded_modules) {
++            debug ("Skipping already-loaded plugin %s from %s", plugin_name, dir.get_path ());
++            return false;
++        }
++
++        var path = Path.build_filename (dir.get_path (), plugin_name);
+         var module = Module.open (path, ModuleFlags.LOCAL);
+         if (module == null) {
+             warning (Module.error ());
+@@ -93,6 +110,7 @@ public class Gala.PluginManager : Object {
+         }
+ 
+         info.module_name = plugin_name;
++        loaded_modules.add (plugin_name);
+         module.make_resident ();
+ 
+         if (info.load_priority == LoadPriority.DEFERRED && !initialized) {
+diff --git a/src/ShellClients/PanelWindow.vala b/src/ShellClients/PanelWindow.vala
+index a8007670..1e3feba8 100644
+--- a/src/ShellClients/PanelWindow.vala
++++ b/src/ShellClients/PanelWindow.vala
+@@ -38,13 +38,21 @@ public class Gala.PanelWindow : ShellWindow, RootTarget {
+     private int width = -1;
+     private int height = -1;
+     private bool starting = true;
++    private bool unmanaged = false;
+ 
+     public PanelWindow (WindowManager wm, Meta.Window window, Pantheon.Desktop.Anchor anchor) {
+         Object (wm: wm, window: window, anchor: anchor);
+     }
+ 
+     construct {
++        ulong window_created_id = window.display.window_created.connect (on_window_created);
+         window.unmanaging.connect (() => {
++            unmanaged = true;
++            if (window_created_id != 0) {
++                SignalHandler.disconnect (window.display, window_created_id);
++                window_created_id = 0;
++            }
++
+             if (window_struts.remove (window)) {
+                 update_struts ();
+             }
+@@ -145,6 +153,22 @@ public class Gala.PanelWindow : ShellWindow, RootTarget {
+         base.propagate (update_type, action, progress);
+     }
+ 
++    private void on_window_created (Meta.Window new_window) {
++        ulong shown_id = 0;
++        shown_id = new_window.shown.connect (() => {
++            if (shown_id != 0) {
++                SignalHandler.disconnect (new_window, shown_id);
++                shown_id = 0;
++            }
++
++            if (unmanaged || !Utils.get_window_is_normal (new_window)) {
++                return;
++            }
++
++            workspace_hide_tracker.recalculate_all_workspaces ();
++        });
++    }
++
+     private void hide () {
+         user_gesture_controller.goto (1);
+     }

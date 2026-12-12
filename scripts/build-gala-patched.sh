@@ -2,13 +2,17 @@
 set -euo pipefail
 
 # Build and install patched Gala 8.6.2 binary into /usr/local/bin/gala
-# matching Arch/CachyOS's gala 8.6.2-4.1 (Mutter 51) + mid-animation window switch restack fix.
+# matching Arch/CachyOS's gala 8.6.2-4.1 (Mutter 51) + custom fixes:
+#   1. MultitaskingView mid-animation window-switch restack fix
+#   2. Ignore unmapped/zero-sized Wayland windows in get_mru_window() + recalculate on window.shown
+#   3. Load /usr/local/lib/gala/plugins overrides before /usr/lib/gala/plugins
 #
 # Installs a user-level systemd drop-in for io.elementary.gala@wayland.service so it survives
 # pacman upgrades and does NOT touch system /usr/lib/libgala.so.0 or interrupt the live Wayland session.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PATCH_FILE="${SCRIPT_DIR}/../patches/gala-multitaskingview-mid-animation-restack.patch"
+PATCH_OVERVIEW="${SCRIPT_DIR}/../patches/gala-multitaskingview-mid-animation-restack.patch"
+PATCH_MRU_PLUGINS="${SCRIPT_DIR}/../patches/gala-mru-unmapped-and-local-plugins.patch"
 TAG="${GALA_TAG:-8.6.2}"
 DROPIN_DIR="${HOME}/.config/systemd/user/io.elementary.gala@wayland.service.d"
 DROPIN_FILE="${DROPIN_DIR}/fix-overview-switch.conf"
@@ -30,8 +34,9 @@ git -C "$WORKDIR/src" cherry-pick -n \
 git -C "$WORKDIR/src" apply "$WORKDIR/arch/gala-fix-logout-crash.patch"
 git -C "$WORKDIR/src" apply "$WORKDIR/arch/gala-mutter51.patch"
 
-# Apply mid-animation MultitaskingView restack fix
-git -C "$WORKDIR/src" apply "$PATCH_FILE"
+# Apply custom Gala fixes
+git -C "$WORKDIR/src" apply "$PATCH_OVERVIEW"
+git -C "$WORKDIR/src" apply "$PATCH_MRU_PLUGINS"
 
 # Configure with --prefix=/usr so PLUGINDIR (/usr/lib/gala/plugins) and LOCALEDIR (/usr/share/locale)
 # match system Gala, then stage via --destdir so Meson strips build-tree RPATH and sets install_rpath.
