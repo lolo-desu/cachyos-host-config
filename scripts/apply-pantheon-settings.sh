@@ -28,9 +28,10 @@ fi
 echo "==> Applying icon theme (${ICON_THEME})..."
 gsettings set org.gnome.desktop.interface icon-theme "$ICON_THEME"
 
-echo "==> Configuring single-tap Super -> Multitasking Overview..."
+echo "==> Configuring single-tap Super -> Multitasking Overview & primary-only workspaces..."
 if has_schema org.gnome.mutter; then
   gsettings set org.gnome.mutter overlay-key 'Super_L'
+  gsettings set org.gnome.mutter workspaces-only-on-primary true
 fi
 if has_schema io.elementary.desktop.wm.behavior; then
   gsettings set io.elementary.desktop.wm.behavior overlay-action \
@@ -94,6 +95,9 @@ printf '  font-name:       %s\n' "$(gsettings get org.gnome.desktop.interface fo
 printf '  monospace-font:  %s\n' "$(gsettings get org.gnome.desktop.interface monospace-font-name)"
 printf '  titlebar-font:   %s\n' "$(gsettings get org.gnome.desktop.wm.preferences titlebar-font)"
 printf '  icon-theme:      %s\n' "$(gsettings get org.gnome.desktop.interface icon-theme)"
+if has_schema org.gnome.mutter; then
+  printf '  workspaces-only-on-primary: %s\n' "$(gsettings get org.gnome.mutter workspaces-only-on-primary)"
+fi
 if has_schema io.elementary.desktop.wm.behavior; then
   printf '  overlay-action:  %s\n' "$(gsettings get io.elementary.desktop.wm.behavior overlay-action)"
 fi
