@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Reproducible elementary OS Pantheon 8 (Gala / Wingpanel) gsettings setup
+# Applies fonts, icon theme, single-tap Super overview, and 8 Win/Super shortcuts.
+
+set -euo pipefail
+
+ICON_THEME="${ICON_THEME:-elementary-pantheon-milo}"
+
+has_schema() {
+  gsettings list-schemas | grep -qx "$1"
+}
+
+echo "==> Applying system & Pantheon fonts..."
+gsettings set org.gnome.desktop.interface font-name 'IBM Plex Sans 10'
+gsettings set org.gnome.desktop.interface document-font-name 'IBM Plex Sans 10'
+gsettings set org.gnome.desktop.interface monospace-font-name 'Maple Mono NF CN 10'
+gsettings set org.gnome.desktop.wm.preferences titlebar-font 'IBM Plex Sans Bold 11'
+
+if has_schema io.elementary.terminal.settings; then
+  gsettings set io.elementary.terminal.settings font 'Maple Mono NF CN 10'
+fi
+
+if has_schema io.elementary.code.settings; then
+  gsettings set io.elementary.code.settings font 'Maple Mono NF CN 10'
+  gsettings set io.elementary.code.settings use-system-font true
+fi
+
+echo "==> Applying icon theme (${ICON_THEME})..."
+gsettings set org.gnome.desktop.interface icon-theme "$ICON_THEME"
+
+echo "==> Configuring single-tap Super -> Multitasking Overview..."
+if has_schema org.gnome.mutter; then
+  gsettings set org.gnome.mutter overlay-key 'Super_L'
+fi
+if has_schema io.elementary.desktop.wm.behavior; then
+  gsettings set io.elementary.desktop.wm.behavior overlay-action \
+    'dbus-send --session --dest=org.pantheon.gala --print-reply /org/pantheon/gala org.pantheon.gala.PerformAction int32:1'
+fi
+
+echo "==> Clearing Super+Space input-source conflict..."
+gsettings set org.gnome.desktop.wm.keybindings switch-input-source "[]"
+gsettings set org.gnome.desktop.wm.keybindings switch-input-source-backward "[]"
+
+echo "==> Applying built-in Super shortcuts (Q / W / E / Space)..."
+# 1. Super+Q -> Close Window
+gsettings set org.gnome.desktop.wm.keybindings close "['<Super>q', '<Alt>F4']"
+
+# 2. Super+W -> Web Browser
+gsettings set org.gnome.settings-daemon.plugins.media-keys www "['<Super>w', 'XF86WWW']"
+gsettings set org.gnome.settings-daemon.plugins.media-keys www-static "[]"
+
+# 3. Super+E -> Files (Home)
+gsettings set org.gnome.settings-daemon.plugins.media-keys home "['<Super>e', 'XF86Explorer']"
+gsettings set org.gnome.settings-daemon.plugins.media-keys home-static "[]"
+
+# 4. Super+Space -> Applications Menu
+gsettings set org.gnome.desktop.wm.keybindings panel-main-menu "[]"
+if has_schema io.elementary.desktop.wm.keybindings; then
+  gsettings set io.elementary.desktop.wm.keybindings panel-main-menu "['<Super>space', '<Alt>F2']"
+fi
+if has_schema io.elementary.desktop.wm.behavior; then
+  gsettings set io.elementary.desktop.wm.behavior panel-main-menu-action \
+    'io.elementary.wingpanel --toggle-indicator=app-launcher'
+fi
+
+echo "==> Applying custom Super shortcuts (T / Return / V / Shift+S)..."
+CUSTOM_BASE="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
+gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "[
+  '${CUSTOM_BASE}/custom0/',
+  '${CUSTOM_BASE}/custom1/',
+  '${CUSTOM_BASE}/custom2/',
+  '${CUSTOM_BASE}/custom3/'
+]"
+
+set_custom() {
+  local idx="$1" name="$2" binding="$3" command="$4"
+  local schema="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:${CUSTOM_BASE}/custom${idx}/"
+  gsettings set "$schema" name "$name"
+  gsettings set "$schema" binding "$binding"
+  gsettings set "$schema" command "$command"
+}
+
+# 5. Super+T -> Terminal
+set_custom 0 'Terminal (Super+T)' '<Super>t' 'io.elementary.terminal'
+# 6. Super+Return -> Terminal
+set_custom 1 'Terminal (Super+Enter)' '<Super>Return' 'io.elementary.terminal'
+# 7. Super+V -> Clipboard Manager (from lolo-desu/pantheon-tools)
+set_custom 2 'Clipboard Manager' '<Super>v' "${HOME}/.local/bin/pantheon-clip-ui"
+# 8. Super+Shift+S -> Snipaste Screenshot (from lolo-desu/pantheon-tools)
+set_custom 3 'Snipaste Screenshot' '<Super><Shift>s' "${HOME}/.local/bin/pantheon-snip"
+
+echo "==> Done! Active summary:"
+printf '  font-name:       %s\n' "$(gsettings get org.gnome.desktop.interface font-name)"
+printf '  monospace-font:  %s\n' "$(gsettings get org.gnome.desktop.interface monospace-font-name)"
+printf '  titlebar-font:   %s\n' "$(gsettings get org.gnome.desktop.wm.preferences titlebar-font)"
+printf '  icon-theme:      %s\n' "$(gsettings get org.gnome.desktop.interface icon-theme)"
+if has_schema io.elementary.desktop.wm.behavior; then
+  printf '  overlay-action:  %s\n' "$(gsettings get io.elementary.desktop.wm.behavior overlay-action)"
+fi
+printf '  close:           %s\n' "$(gsettings get org.gnome.desktop.wm.keybindings close)"
+printf '  www:             %s\n' "$(gsettings get org.gnome.settings-daemon.plugins.media-keys www)"
+printf '  home:            %s\n' "$(gsettings get org.gnome.settings-daemon.plugins.media-keys home)"
+if has_schema io.elementary.desktop.wm.keybindings; then
+  printf '  panel-main-menu: %s\n' "$(gsettings get io.elementary.desktop.wm.keybindings panel-main-menu)"
+fi

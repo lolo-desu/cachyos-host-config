@@ -1,0 +1,60 @@
+/*
+ * Workaround for Pantheon 8 Wingpanel indicators on GTK 4.24+:
+ * GTK 4.24 removed CSS -gtk-icon-source rendering on GtkSpinner.
+ * wingpanel-indicator-bluetooth 8.0.0 (as well as nightlight and sound mic)
+ * still uses GtkSpinner + -gtk-icon-source for its panel icon.
+ * Render the same embedded symbolic icons via background-image instead.
+ */
+
+spinner.bluetooth-icon {
+    animation: none;
+    min-width: 24px;
+    min-height: 24px;
+    opacity: 1;
+    background-image: -gtk-icontheme("indicator-bluetooth-active-symbolic");
+    background-size: 24px 24px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+spinner.bluetooth-icon.paired {
+    animation: none;
+    background-image: -gtk-icontheme("indicator-bluetooth-paired-symbolic");
+}
+
+spinner.bluetooth-icon.disabled {
+    animation: none;
+    background-image: -gtk-icontheme("indicator-bluetooth-disabled-symbolic");
+}
+
+spinner.night-light-icon {
+    animation: none;
+    min-width: 24px;
+    min-height: 24px;
+    opacity: 1;
+    background-image: -gtk-icontheme("indicator-night-light-symbolic");
+    background-size: 24px 24px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+spinner.night-light-icon.disabled {
+    animation: none;
+    background-image: -gtk-icontheme("indicator-night-light-disabled-symbolic");
+}
+
+spinner.mic-icon {
+    animation: none;
+    min-width: 24px;
+    min-height: 24px;
+    opacity: 1;
+    background-image: -gtk-icontheme("indicator-microphone-symbolic");
+    background-size: 24px 24px;
+    background-position: center;
+    background-repeat: no-repeat;
+}
+
+spinner.mic-icon.disabled {
+    animation: none;
+    background-image: -gtk-icontheme("indicator-microphone-muted-symbolic");
+}

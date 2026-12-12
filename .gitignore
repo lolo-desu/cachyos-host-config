@@ -1,0 +1,21 @@
+# Secrets, credentials, and runtime state
+sunshine_state.json
+credentials/
+*.key
+*.pem
+*.crt
+*.p12
+*.env
+.env*
+*secret*
+*token*
+
+# OS / Editor / Cache
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+*.bak
+.vscode/
+.idea/

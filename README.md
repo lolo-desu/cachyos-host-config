@@ -1,0 +1,156 @@
+# cachyos-pantheon-dotfiles
+
+> **CachyOS (Arch Linux) + NVIDIA RTX 5070 + elementary OS Pantheon 8 (Wayland / Gala / Wingpanel)** desktop dotfiles, fontconfig, GTK 4.24 Wingpanel Bluetooth indicator fix, Sunshine NVENC streaming, hardware fixes, and reproducible `Super` keybindings.
+>
+> **CachyOS (Arch Linux) + NVIDIA RTX 5070 + elementary OS Pantheon 8 (Wayland / Gala / Wingpanel)** 桌面环境配置文件集合，包含中英字体与等宽 Nerd Font 渲染、GTK 4.24 顶栏蓝牙图标修复、Sunshine NVENC 串流、F1–F12 键盘修复以及可复现的 Pantheon 快捷键脚本。
+
+---
+
+## Companion Repositories / 配套仓库
+
+This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
+
+| Repository | Description |
+| :--- | :--- |
+| **[pantheon-icons-plus](https://github.com/lolo-desu/pantheon-icons-plus)** | Custom `elementary-pantheon-milo` icon theme extending elementary icons for third-party Linux/Wayland apps |
+| **[pantheon-tools](https://github.com/lolo-desu/pantheon-tools)** | Native Wayland helper tools for Pantheon 8 (`pantheon-snip` Snipaste-style screenshot tool & `pantheon-clip-ui` clipboard manager) |
+| **[agent-desktop](https://github.com/lolo-desu/agent-desktop)** | Desktop automation & AI agent integration for Wayland / Pantheon |
+| **[cachyos-pantheon-dotfiles](https://github.com/lolo-desu/cachyos-pantheon-dotfiles)** | *(This repo)* System & user dotfiles, fontconfig, GTK 4.24 CSS workaround, Sunshine, kernel module tweaks, and `gsettings` script |
+
+---
+
+## Environment / 运行环境
+
+- **OS**: CachyOS (Arch Linux, `cachyos` kernel)
+- **Desktop**: elementary OS Pantheon 8 (Wayland, `gala` 8.6+, `wingpanel` 8.0+)
+- **GPU**: NVIDIA GeForce RTX 5070 (NVENC + KMS capture)
+- **IME**: Fcitx5 (`classicui`)
+- **Screenshot Annotator**: Satty (`wl-copy`)
+
+---
+
+## Repository Layout / 目录结构
+
+```text
+.
+├── fcitx5/
+│   └── classicui.conf              # Fcitx5 ClassicUI font & elementary-pantheon light/dark theme
+├── fontconfig/
+│   └── fonts.conf                  # IBM Plex Sans SC + Maple Mono NF CN + BlexMono Nerd Font
+├── gtk-4.0/
+│   └── gtk.css                     # GTK 4.24+ Wingpanel Bluetooth / Night Light / Mic icon fix
+├── modprobe.d/
+│   └── hid_apple.conf              # F1–F12 default mode for GS3104T-PRO (05ac:024f) keyboards
+├── satty/
+│   └── config.toml                 # Wayland screenshot annotator configuration
+├── scripts/
+│   └── apply-pantheon-settings.sh  # Reproducible Pantheon gsettings (fonts, icon theme, Super keys)
+├── sunshine/
+│   └── sunshine.conf               # Sunshine KMS + NVENC streaming config (zero credentials)
+├── sysctl/
+│   └── 99-sunshine-ports.conf      # Reserve Moonlight/Sunshine ports from ephemeral allocation
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Highlights & Fixes / 核心配置与问题修复
+
+### 1. Typography & Fontconfig (`fontconfig/fonts.conf`)
+- **UI / Sans-serif**: `IBM Plex Sans` + `IBM Plex Sans SC` (strict Simplified Chinese fallback — avoids unintended JP/KR/TC glyphs, maps `PingFang SC` / `Microsoft YaHei` / `微软雅黑` / `Hiragino Sans GB` / `WenQuanYi Micro Hei` cleanly to `IBM Plex Sans SC`).
+- **Monospace / Terminal / Code**: `Maple Mono NF CN` + `BlexMono Nerd Font` + `IBM Plex Mono` + `Noto Color Emoji`.
+- Required packages / 推荐安装字体：
+  ```bash
+  sudo pacman -S ttf-ibm-plex ttf-ibm-plex-sans-sc ttf-ibmplex-mono-nerd noto-fonts-cjk noto-fonts-emoji
+  # Plus Maple Mono NF CN (from GitHub releases or AUR) into ~/.local/share/fonts/
+  ```
+
+### 2. GTK 4.24 Wingpanel Bluetooth / Night Light / Mic Icon Fix (`gtk-4.0/gtk.css`)
+- **Problem / 原因**: GTK `4.24+` removed CSS `-gtk-icon-source` rendering on `GtkSpinner`. Pantheon 8's `wingpanel-indicator-bluetooth` (as well as Night Light and Sound microphone indicators) relies on `GtkSpinner` + `-gtk-icon-source`, causing invisible top-bar icons on rolling distros like CachyOS/Arch.
+- **Fix / 修复**: Renders the exact embedded symbolic icons (`indicator-bluetooth-*-symbolic`, `indicator-night-light-*-symbolic`, `indicator-microphone-*-symbolic`) via CSS `background-image: -gtk-icontheme(...)` with `animation: none`.
+
+### 3. Sunshine NVENC + KMS Streaming (`sunshine/sunshine.conf` & `sysctl/99-sunshine-ports.conf`)
+- Uses `capture = kms` and `encoder = nvenc` on `DP-4` (RTX 5070 hardware encoding without Wayland portal friction; adjust `output_name` to match your primary monitor).
+- `sysctl/99-sunshine-ports.conf` reserves ports `47984,47989-47990,47998-48010` via `net.ipv4.ip_local_reserved_ports` so Linux never allocates ephemeral sockets on top of Moonlight/Sunshine streaming ports.
+- *Note*: `sunshine.conf` contains strictly display/encoder/capture parameters and zero credentials or `sunshine_state.json`.
+
+### 4. Keyboard Fn-Key Mode Fix (`modprobe.d/hid_apple.conf`)
+- Sets `options hid_apple fnmode=2` for mechanical keyboards exposing Apple USB HID ID `05ac:024f` (such as **GS3104T-PRO**), making `F1`–`F12` act as standard function keys by default and media keys with `Fn`.
+
+### 5. Fcitx5 & Satty (`fcitx5/classicui.conf`, `satty/config.toml`)
+- **Fcitx5**: Horizontal candidate list, mouse-wheel paging, `IBM Plex Sans` fonts, Wayland fractional scaling enabled, paired with `elementary-pantheon` / `elementary-pantheon-dark` adaptive themes.
+- **Satty**: Rounded corners (`12px`), `arrow` initial tool, `wl-copy` integration, and instant copy-and-exit on `Enter` or right-click.
+
+### 6. Pantheon `gsettings` & Custom `Super` Shortcuts (`scripts/apply-pantheon-settings.sh`)
+Applies fonts (`IBM Plex Sans 10`, `Maple Mono NF CN 10`, titlebar, Terminal, Code), icon theme (`elementary-pantheon-milo`), single-tap `Super` -> Multitasking Overview, clears the `switch-input-source` `<Super>space` conflict, and sets all 8 `Super` shortcuts:
+
+| Shortcut | Action | Command / Key |
+| :--- | :--- | :--- |
+| `Super` (tap) | Multitasking Overview | `gala.PerformAction int32:1` |
+| `Super + Q` | Close Window | `wm.keybindings close` (`['<Super>q', '<Alt>F4']`) |
+| `Super + W` | Web Browser | `media-keys www` |
+| `Super + E` | Files (Home) | `media-keys home` |
+| `Super + Space` | Applications Menu | `wingpanel --toggle-indicator=app-launcher` |
+| `Super + T` | Terminal | `io.elementary.terminal` |
+| `Super + Enter` | Terminal | `io.elementary.terminal` |
+| `Super + V` | Clipboard Manager | `~/.local/bin/pantheon-clip-ui` *(from `pantheon-tools`)* |
+| `Super + Shift + S` | Snipaste Screenshot | `~/.local/bin/pantheon-snip` *(from `pantheon-tools`)* |
+
+---
+
+## Installation / 安装与使用
+
+### User Configs / 用户级配置
+
+```bash
+git clone https://github.com/lolo-desu/cachyos-pantheon-dotfiles.git
+cd cachyos-pantheon-dotfiles
+
+install -Dm644 fontconfig/fonts.conf    ~/.config/fontconfig/fonts.conf
+install -Dm644 gtk-4.0/gtk.css          ~/.config/gtk-4.0/gtk.css
+install -Dm644 fcitx5/classicui.conf    ~/.config/fcitx5/conf/classicui.conf
+install -Dm644 sunshine/sunshine.conf   ~/.config/sunshine/sunshine.conf
+install -Dm644 satty/config.toml        ~/.config/satty/config.toml
+
+fc-cache -fv
+```
+
+### System Configs / 系统级配置（可选，需 `sudo`）
+
+```bash
+# Reserve Moonlight/Sunshine ports
+sudo install -Dm644 sysctl/99-sunshine-ports.conf /etc/sysctl.d/99-sunshine-ports.conf
+sudo sysctl --system
+
+# Fix F1–F12 default mode on GS3104T-PRO / 05ac:024f keyboards
+sudo install -Dm644 modprobe.d/hid_apple.conf /etc/modprobe.d/hid_apple.conf
+# Reload hid_apple or reboot (and rebuild initramfs if hid_apple is in initramfs)
+```
+
+### Apply Pantheon `gsettings` / 应用 Pantheon 桌面与快捷键设置
+
+```bash
+chmod +x scripts/apply-pantheon-settings.sh
+./scripts/apply-pantheon-settings.sh
+```
+
+> Tip: To use a different icon theme instead of `elementary-pantheon-milo`, run `ICON_THEME=elementary ./scripts/apply-pantheon-settings.sh`.
+
+---
+
+## Verification / 效果验证
+
+```bash
+fc-match "IBM Plex Sans"
+fc-match "sans-serif:lang=zh-cn"
+fc-match "monospace"
+gsettings get io.elementary.desktop.wm.behavior overlay-action
+sysctl net.ipv4.ip_local_reserved_ports
+```
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 [lolo-desu](https://github.com/lolo-desu)
