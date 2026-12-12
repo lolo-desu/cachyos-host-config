@@ -1,0 +1,6 @@
+[org/gnome/desktop/a11y/applications]
+screen-magnifier-enabled=false
+
+[org/gnome/desktop/interface]
+scaling-factor=uint32 0
+text-scaling-factor=1.0

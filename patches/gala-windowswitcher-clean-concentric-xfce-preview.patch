@@ -1,25 +1,26 @@
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcher.vala b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
-index bcc61d5f..90e68950 100644
+index bcc61d5f..b3549afe 100644
 --- a/src/Widgets/WindowSwitcher/WindowSwitcher.vala
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcher.vala
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,9 @@
  
  public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
      private const double GESTURE_STEP = 0.2;
++    private const int CARD_PADDING = 8;
 +    private const int ICON_SPACING = 6;
-+    private const int CARD_BORDER_RADIUS = WindowSwitcherIcon.HIGHLIGHT_BORDER_RADIUS + AbstractSwitcher.WRAPPER_PADDING;
++    private const int CARD_BORDER_RADIUS = WindowSwitcherIcon.HIGHLIGHT_BORDER_RADIUS + CARD_PADDING;
  
      public bool opened { get; private set; default = false; }
  
-@@ -18,6 +20,7 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -18,6 +21,7 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
      private int previous_icon_index = 0;
      private bool mouse_active = true;
      private uint hover_timeout_id = 0;
-+    private WindowSwitcherPreview preview;
++    private WindowSwitcherPreview? preview = null;
  
      private WindowSwitcherIcon? _current_icon = null;
      private WindowSwitcherIcon? current_icon {
-@@ -35,8 +38,9 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -35,8 +39,9 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
                  _current_icon.grab_key_focus ();
              }
  
@@ -31,24 +32,24 @@ index bcc61d5f..90e68950 100644
          }
      }
  
-@@ -45,6 +49,33 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -45,6 +50,33 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
      }
  
      construct {
 +        // Remove the bottom caption label added by AbstractSwitcher so the switcher
-+        // displays icons only with symmetrical padding on all four sides.
++        // displays icons only with symmetrical 8px padding on all four sides.
 +        unowned var caption_actor = container.get_next_sibling ();
 +        if (caption_actor != null) {
 +            remove_child (caption_actor);
 +        }
 +
-+        // Replace AbstractSwitcher's effects so the outer card corner radius is
-+        // mathematically concentric with WindowSwitcherIcon's rounded highlight.
++        // Replace AbstractSwitcher's effects so the outer card uses native Pantheon 8
++        // frosted blur and shadow with a 16px radius concentric with the 8px highlight.
 +        clear_effects ();
 +
 +        var card_shadow = new ShadowEffect ("window-switcher", monitor_scale) {
-+            border_radius = CARD_BORDER_RADIUS + 1,
-+            shadow_opacity = 100
++            border_radius = CARD_BORDER_RADIUS,
++            shadow_opacity = 110
 +        };
 +        bind_property ("monitor-scale", card_shadow, "monitor-scale");
 +        add_effect (card_shadow);
@@ -57,15 +58,15 @@ index bcc61d5f..90e68950 100644
 +        bind_property ("monitor-scale", card_blur, "monitor-scale");
 +        add_effect (card_blur);
 +
-+        notify["monitor-scale"].connect (update_container_spacing);
-+        update_container_spacing ();
++        notify["monitor-scale"].connect (update_layout_metrics);
++        update_layout_metrics ();
 +
 +        preview = new WindowSwitcherPreview ();
 +
          gesture_controller = new GestureController (SWITCH_WINDOWS) {
              overshoot_upper_clamp = int.MAX,
              overshoot_lower_clamp = int.MIN,
-@@ -59,6 +90,132 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -59,6 +91,145 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
          container.button_release_event.connect (container_mouse_release);
      }
  
@@ -88,26 +89,24 @@ index bcc61d5f..90e68950 100644
 +        base.destroy ();
 +    }
 +
-+    private void update_container_spacing () {
++    private void update_layout_metrics () {
++        var padding = Utils.scale_to_int (CARD_PADDING, monitor_scale);
++        container.margin_left = padding;
++        container.margin_right = padding;
++        container.margin_top = padding;
++        container.margin_bottom = padding;
++
 +        var flow_layout = container.layout_manager as Clutter.FlowLayout;
 +        if (flow_layout != null) {
 +            var spacing = Utils.scale_to_int (ICON_SPACING, monitor_scale);
 +            flow_layout.column_spacing = spacing;
 +            flow_layout.row_spacing = spacing;
 +        }
++
++        content.invalidate ();
 +    }
 +
 +    protected override void draw (Cairo.Context ctx, int width, int height) {
-+        var background_color = Drawing.Color.LIGHT_BACKGROUND;
-+        var border_color = Drawing.Color.LIGHT_BORDER;
-+        var highlight_color = Drawing.Color.LIGHT_HIGHLIGHT;
-+
-+        if (Drawing.StyleManager.get_instance ().prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK) {
-+            background_color = Drawing.Color.DARK_BACKGROUND;
-+            border_color = Drawing.Color.DARK_BORDER;
-+            highlight_color = Drawing.Color.DARK_HIGHLIGHT;
-+        }
-+
 +        ctx.save ();
 +        ctx.set_operator (Cairo.Operator.CLEAR);
 +        ctx.paint ();
@@ -117,54 +116,69 @@ index bcc61d5f..90e68950 100644
 +            return;
 +        }
 +
-+        ctx.save ();
-+        ctx.set_operator (Cairo.Operator.SOURCE);
-+
++        var is_dark = Drawing.StyleManager.get_instance ().prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK;
 +        var stroke_width = Utils.scale_to_int (1, monitor_scale);
++        var half_stroke = stroke_width / 2.0;
 +        var outer_radius = Utils.scale_to_int (CARD_BORDER_RADIUS, monitor_scale);
++        var card_radius = double.max (0.0, outer_radius - half_stroke);
++
++        ctx.save ();
++
++        // Native elementary OS 8 frosted glass base fill (paired with BackgroundBlurEffect)
++        ctx.set_operator (Cairo.Operator.SOURCE);
 +        Drawing.Utilities.cairo_rounded_rectangle (
 +            ctx,
-+            stroke_width / 2.0,
-+            stroke_width / 2.0,
++            half_stroke,
++            half_stroke,
 +            width - stroke_width,
 +            height - stroke_width,
-+            double.max (0.0, outer_radius - stroke_width / 2.0)
++            card_radius
 +        );
 +
-+        ctx.set_source_rgba (
-+            background_color.red / 255.0,
-+            background_color.green / 255.0,
-+            background_color.blue / 255.0,
-+            0.6
-+        );
++        if (is_dark) {
++            ctx.set_source_rgba (38.0 / 255.0, 38.0 / 255.0, 38.0 / 255.0, 0.86);
++        } else {
++            ctx.set_source_rgba (248.0 / 255.0, 248.0 / 255.0, 248.0 / 255.0, 0.88);
++        }
++        ctx.fill_preserve ();
++
++        // Subtle top glass sheen + crisp outer hairline composited cleanly with OVER
++        ctx.set_operator (Cairo.Operator.OVER);
++        var sheen = new Cairo.Pattern.linear (0.0, half_stroke, 0.0, height * 0.55);
++        if (is_dark) {
++            sheen.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.035);
++            sheen.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.0);
++        } else {
++            sheen.add_color_stop_rgba (0.0, 1.0, 1.0, 1.0, 0.24);
++            sheen.add_color_stop_rgba (1.0, 1.0, 1.0, 1.0, 0.0);
++        }
++        ctx.set_source (sheen);
 +        ctx.fill_preserve ();
 +
 +        ctx.set_line_width (stroke_width);
-+        ctx.set_source_rgba (
-+            border_color.red / 255.0,
-+            border_color.green / 255.0,
-+            border_color.blue / 255.0,
-+            border_color.alpha / 255.0
-+        );
++        if (is_dark) {
++            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.45);
++        } else {
++            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.12);
++        }
 +        ctx.stroke ();
 +
-+        Drawing.Utilities.cairo_rounded_rectangle (
-+            ctx,
-+            stroke_width * 1.5,
-+            stroke_width * 1.5,
-+            width - stroke_width * 3,
-+            height - stroke_width * 3,
-+            double.max (0.0, outer_radius - stroke_width * 1.5)
-+        );
++        // Delicate 1px inner specular highlight matching Pantheon 8 popovers & Dock
++        var inner_inset = stroke_width * 1.5;
++        if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++            Drawing.Utilities.cairo_rounded_rectangle (
++                ctx,
++                inner_inset,
++                inner_inset,
++                width - inner_inset * 2.0,
++                height - inner_inset * 2.0,
++                double.max (0.0, outer_radius - inner_inset)
++            );
++            ctx.set_line_width (stroke_width);
++            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.10 : 0.65);
++            ctx.stroke ();
++        }
 +
-+        ctx.set_line_width (stroke_width);
-+        ctx.set_source_rgba (
-+            highlight_color.red / 255.0,
-+            highlight_color.green / 255.0,
-+            highlight_color.blue / 255.0,
-+            0.3
-+        );
-+        ctx.stroke ();
 +        ctx.restore ();
 +    }
 +
@@ -198,7 +212,7 @@ index bcc61d5f..90e68950 100644
      public void propagate (GestureTarget.UpdateType update_type, GestureAction action, double progress) {
          if (update_type != UPDATE || container.get_n_children () == 0) {
              return;
-@@ -272,14 +429,22 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -272,14 +443,22 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
          }
  
          opened = show;
@@ -228,7 +242,7 @@ index bcc61d5f..90e68950 100644
          }
  
          save_easing_state ();
-@@ -293,14 +458,14 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
+@@ -293,14 +472,14 @@ public class Gala.WindowSwitcher : AbstractSwitcher, GestureTarget, RootTarget {
              return;
          }
  
@@ -249,7 +263,7 @@ index bcc61d5f..90e68950 100644
              } else {
                  window.activate (time);
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
-index be5c6651..c795968a 100644
+index be5c6651..5a1219ab 100644
 --- a/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcherIcon.vala
 @@ -3,18 +3,27 @@
@@ -260,9 +274,9 @@ index be5c6651..c795968a 100644
 +public class Gala.WindowSwitcherIcon : CanvasActor {
      private const int ICON_SIZE = 64;
 -    private const int WRAPPER_BORDER_RADIUS = 3;
-+    private const int ICON_PADDING = 10;
-+    public const int HIGHLIGHT_BORDER_RADIUS = 10;
-+    private const double HIGHLIGHT_STROKE_WIDTH = 2.0;
++    private const int ICON_PADDING = 8;
++    public const int HIGHLIGHT_BORDER_RADIUS = 8;
++    private const double HIGHLIGHT_STROKE_WIDTH = 1.5;
 +    private const uint8 FALLBACK_ACCENT_R = 0x36;
 +    private const uint8 FALLBACK_ACCENT_G = 0x89;
 +    private const uint8 FALLBACK_ACCENT_B = 0xe6;
@@ -340,7 +354,7 @@ index be5c6651..c795968a 100644
          var icon = new WindowIcon (window, Utils.scale_to_int (ICON_SIZE, monitor_scale)) {
              margin_top = margin,
              margin_right = margin,
-@@ -55,4 +84,72 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
+@@ -55,4 +84,87 @@ public class Gala.WindowSwitcherIcon : Clutter.Actor {
          };
          add_child (icon);
      }
@@ -378,6 +392,7 @@ index be5c6651..c795968a 100644
 +        ctx.save ();
 +        ctx.set_operator (Cairo.Operator.OVER);
 +
++        // Subtle Pantheon 8 frosted tile backing (understated neutral lift + soft accent wash)
 +        Drawing.Utilities.cairo_rounded_rectangle (
 +            ctx,
 +            half,
@@ -387,13 +402,27 @@ index be5c6651..c795968a 100644
 +            radius
 +        );
 +
-+        ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.22 : 0.16);
-+        ctx.fill_preserve ();
++        if (is_dark) {
++            ctx.set_source_rgba (1.0, 1.0, 1.0, 0.08);
++            ctx.fill_preserve ();
++            ctx.set_source_rgba (ar, ag, ab, 0.07);
++            ctx.fill_preserve ();
++        } else {
++            ctx.set_source_rgba (0.0, 0.0, 0.0, 0.04);
++            ctx.fill_preserve ();
++            ctx.set_source_rgba (ar, ag, ab, 0.09);
++            ctx.fill_preserve ();
++        }
 +
++        // Crisp 1.5px elementary-native concentric accent focus/selection outline
++        var sr = is_dark ? ar + (1.0 - ar) * 0.12 : ar;
++        var sg = is_dark ? ag + (1.0 - ag) * 0.12 : ag;
++        var sb = is_dark ? ab + (1.0 - ab) * 0.12 : ab;
 +        ctx.set_line_width (stroke);
-+        ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.92 : 0.90);
++        ctx.set_source_rgba (sr, sg, sb, is_dark ? 0.78 : 0.72);
 +        ctx.stroke ();
 +
++        // Delicate 1px inner glass highlight matching Pantheon 8 controls
 +        var inner_stroke = 1.0 * monitor_scale;
 +        var inner_inset = stroke + inner_stroke / 2.0;
 +        if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
@@ -406,7 +435,7 @@ index be5c6651..c795968a 100644
 +                double.max (0.0, outer_radius - inner_inset)
 +            );
 +            ctx.set_line_width (inner_stroke);
-+            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.14 : 0.45);
++            ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.10 : 0.65);
 +            ctx.stroke ();
 +        }
 +
@@ -415,33 +444,36 @@ index be5c6651..c795968a 100644
  }
 diff --git a/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
 new file mode 100644
-index 00000000..6676301d
+index 00000000..3de89442
 --- /dev/null
 +++ b/src/Widgets/WindowSwitcher/WindowSwitcherPreview.vala
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,344 @@
 +/*
 + * Copyright 2026 elementary, Inc. <https://elementary.io>
 + * SPDX-License-Identifier: GPL-3.0-or-later
 + */
 +
 +/**
-+ * XFCE-style live window preview overlay shown while cycling in WindowSwitcher.
++ * XFCE-style translucent ghost silhouette ("虚影") overlay shown while cycling
++ * in WindowSwitcher.
 + *
-+ * Layered directly below WindowSwitcher inside ui_group so it previews buried
-+ * windows at their exact global screen geometry (multi-monitor aware) without
-+ * modifying real window stacking or focus until the user confirms.
++ * Layered directly below WindowSwitcher inside ui_group so it shows ONLY the
++ * selected window's exact shape and screen position (multi-monitor aware) as a
++ * light frosted translucent outline without raising, cloning, or covering the
++ * current foreground windows.
 + */
 +public class Gala.WindowSwitcherPreview : Clutter.Actor {
-+    private const double FALLBACK_CORNER_RADIUS = 8.0;
-+    private const double BORDER_WIDTH = 2.5;
++    private const double GHOST_CORNER_RADIUS = 9.0;
++    private const double BORDER_WIDTH = 2.0;
++    private const uint TRANSITION_DURATION_MS = 90;
 +    private const uint8 FALLBACK_ACCENT_R = 0x36;
 +    private const uint8 FALLBACK_ACCENT_G = 0x89;
 +    private const uint8 FALLBACK_ACCENT_B = 0xe6;
 +
-+    private class PreviewFrameActor : CanvasActor {
++    private class GhostOutlineActor : CanvasActor {
 +        public float monitor_scale { get; set; default = 1.0f; }
 +        public bool square_corners { get; set; default = false; }
-+        public bool fallback_fill { get; set; default = false; }
++        public bool minimized_style { get; set; default = false; }
 +
 +        private ulong color_scheme_id = 0;
 +        private ulong accent_color_id = 0;
@@ -481,6 +513,7 @@ index 00000000..6676301d
 +            unowned var style_manager = Drawing.StyleManager.get_instance ();
 +            var is_dark = style_manager.prefers_color_scheme == Drawing.StyleManager.ColorScheme.DARK;
 +            var accent = style_manager.theme_accent_color;
++
 +            double ar, ag, ab;
 +            if (accent.red == 0 && accent.green == 0 && accent.blue == 0) {
 +                ar = FALLBACK_ACCENT_R / 255.0;
@@ -497,45 +530,65 @@ index 00000000..6676301d
 +            var max_radius = double.min (width, height) / 2.0;
 +            var outer_radius = square_corners
 +                ? 0.0
-+                : double.min (FALLBACK_CORNER_RADIUS * monitor_scale, max_radius);
++                : double.min (GHOST_CORNER_RADIUS * monitor_scale, max_radius);
++            var shape_radius = double.max (0.0, outer_radius - half);
 +
 +            ctx.save ();
 +            ctx.set_operator (Cairo.Operator.OVER);
 +
-+            if (fallback_fill) {
-+                add_shape_path (ctx, half, half, width - stroke, height - stroke, double.max (0.0, outer_radius - half));
++            // Airy translucent ghost fill so foreground windows remain clearly visible through it
++            add_shape_path (ctx, half, half, width - stroke, height - stroke, shape_radius);
++            if (minimized_style) {
 +                if (is_dark) {
-+                    ctx.set_source_rgba (0.11, 0.13, 0.16, 0.44);
++                    ctx.set_source_rgba (1.0, 1.0, 1.0, 0.03);
++                    ctx.fill_preserve ();
++                    ctx.set_source_rgba (ar, ag, ab, 0.08);
++                    ctx.fill_preserve ();
 +                } else {
-+                    ctx.set_source_rgba (0.96, 0.97, 0.99, 0.48);
++                    ctx.set_source_rgba (ar, ag, ab, 0.08);
++                    ctx.fill_preserve ();
 +                }
-+                ctx.fill_preserve ();
-+
-+                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.14 : 0.10);
-+                ctx.fill ();
++            } else {
++                if (is_dark) {
++                    ctx.set_source_rgba (1.0, 1.0, 1.0, 0.06);
++                    ctx.fill_preserve ();
++                    ctx.set_source_rgba (ar, ag, ab, 0.12);
++                    ctx.fill_preserve ();
++                } else {
++                    ctx.set_source_rgba (ar, ag, ab, 0.12);
++                    ctx.fill_preserve ();
++                }
 +            }
 +
-+            // Crisp outer XFCE-style accent frame
-+            add_shape_path (ctx, half, half, width - stroke, height - stroke, double.max (0.0, outer_radius - half));
++            // Crisp rounded (or square when maximized/tiled) ghost silhouette outline
 +            ctx.set_line_width (stroke);
-+            ctx.set_source_rgba (ar, ag, ab, 0.95);
-+            ctx.stroke ();
-+
-+            // Subtle inner white highlight so the frame stands out on dark & bright windows alike
-+            var inner_stroke = 1.0 * monitor_scale;
-+            var inner_inset = stroke + inner_stroke / 2.0;
-+            if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
-+                add_shape_path (
-+                    ctx,
-+                    inner_inset,
-+                    inner_inset,
-+                    width - inner_inset * 2.0,
-+                    height - inner_inset * 2.0,
-+                    double.max (0.0, outer_radius - inner_inset)
-+                );
-+                ctx.set_line_width (inner_stroke);
-+                ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.35 : 0.65);
++            if (minimized_style) {
++                double[] dashes = { 6.0 * monitor_scale, 4.0 * monitor_scale };
++                ctx.set_dash (dashes, 0.0);
++                ctx.set_line_cap (Cairo.LineCap.ROUND);
++                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.72 : 0.68);
 +                ctx.stroke ();
++                ctx.set_dash ({}, 0.0);
++            } else {
++                ctx.set_source_rgba (ar, ag, ab, is_dark ? 0.85 : 0.80);
++                ctx.stroke ();
++
++                // Delicate inner glass highlight so the ghost silhouette reads crisply on any surface
++                var inner_stroke = 1.0 * monitor_scale;
++                var inner_inset = stroke + inner_stroke / 2.0;
++                if (width > inner_inset * 2.0 && height > inner_inset * 2.0) {
++                    add_shape_path (
++                        ctx,
++                        inner_inset,
++                        inner_inset,
++                        width - inner_inset * 2.0,
++                        height - inner_inset * 2.0,
++                        double.max (0.0, outer_radius - inner_inset)
++                    );
++                    ctx.set_line_width (inner_stroke);
++                    ctx.set_source_rgba (1.0, 1.0, 1.0, is_dark ? 0.22 : 0.55);
++                    ctx.stroke ();
++                }
 +            }
 +
 +            ctx.restore ();
@@ -558,9 +611,8 @@ index 00000000..6676301d
 +    }
 +
 +    private Meta.Window? previewed_window = null;
-+    private Meta.WindowActor? previewed_actor = null;
-+    private Clutter.Clone? window_clone = null;
-+    private PreviewFrameActor frame_actor;
++    private GhostOutlineActor ghost_actor;
++    private int last_monitor = -1;
 +
 +    private ulong unmanaging_id = 0;
 +    private ulong unmanaged_id = 0;
@@ -570,16 +622,16 @@ index 00000000..6676301d
 +    private ulong fullscreen_id = 0;
 +    private ulong max_h_id = 0;
 +    private ulong max_v_id = 0;
-+    private ulong actor_destroy_id = 0;
 +
 +    construct {
 +        reactive = false;
 +        visible = false;
 +
-+        frame_actor = new PreviewFrameActor () {
-+            visible = false
++        ghost_actor = new GhostOutlineActor () {
++            visible = false,
++            opacity = 0
 +        };
-+        add_child (frame_actor);
++        add_child (ghost_actor);
 +    }
 +
 +    public override void destroy () {
@@ -588,41 +640,54 @@ index 00000000..6676301d
 +    }
 +
 +    public void show_window (Meta.Window? window) {
-+        if (window == previewed_window && visible) {
-+            update_geometry ();
-+            return;
-+        }
-+
-+        clear ();
-+
 +        if (window == null) {
++            clear ();
 +            return;
 +        }
++
++        if (window == previewed_window && visible) {
++            update_geometry (false);
++            return;
++        }
++
++        var was_visible = visible && ghost_actor.visible;
++        var previous_monitor = last_monitor;
++
++        disconnect_window_signals ();
 +
 +        previewed_window = window;
 +        unmanaging_id = window.unmanaging.connect (on_window_closing);
 +        unmanaged_id = window.unmanaged.connect (on_window_closing);
-+        position_changed_id = window.position_changed.connect (update_geometry);
-+        size_changed_id = window.size_changed.connect (update_geometry);
-+        minimized_id = window.notify["minimized"].connect (rebuild_preview);
-+        fullscreen_id = window.notify["fullscreen"].connect (update_geometry);
-+        max_h_id = window.notify["maximized-horizontally"].connect (update_geometry);
-+        max_v_id = window.notify["maximized-vertically"].connect (update_geometry);
++        position_changed_id = window.position_changed.connect (on_geometry_changed);
++        size_changed_id = window.size_changed.connect (on_geometry_changed);
++        minimized_id = window.notify["minimized"].connect (on_geometry_changed);
++        fullscreen_id = window.notify["fullscreen"].connect (on_geometry_changed);
++        max_h_id = window.notify["maximized-horizontally"].connect (on_geometry_changed);
++        max_v_id = window.notify["maximized-vertically"].connect (on_geometry_changed);
 +
-+        rebuild_preview ();
++        var target_monitor = window.get_monitor ();
++        var glide_geometry = was_visible && previous_monitor >= 0 && previous_monitor == target_monitor;
++        update_geometry (glide_geometry);
 +    }
 +
 +    public void clear () {
 +        disconnect_window_signals ();
-+        clear_clone ();
 +
 +        previewed_window = null;
-+        frame_actor.visible = false;
++        last_monitor = -1;
++
++        ghost_actor.remove_all_transitions ();
++        ghost_actor.opacity = 0;
++        ghost_actor.visible = false;
 +        visible = false;
 +    }
 +
 +    private void on_window_closing () {
 +        clear ();
++    }
++
++    private void on_geometry_changed () {
++        update_geometry (false);
 +    }
 +
 +    private void disconnect_window_signals () {
@@ -664,105 +729,67 @@ index 00000000..6676301d
 +        }
 +    }
 +
-+    private void clear_clone () {
-+        if (previewed_actor != null && actor_destroy_id != 0) {
-+            SignalHandler.disconnect (previewed_actor, actor_destroy_id);
-+            actor_destroy_id = 0;
-+        }
-+        previewed_actor = null;
-+
-+        if (window_clone != null) {
-+            if (window_clone.get_parent () == this) {
-+                remove_child (window_clone);
-+            }
-+            window_clone.destroy ();
-+            window_clone = null;
-+        }
-+    }
-+
-+    private void rebuild_preview () {
-+        clear_clone ();
-+
-+        if (previewed_window == null) {
-+            frame_actor.visible = false;
-+            visible = false;
-+            return;
-+        }
-+
-+        var frame_rect = previewed_window.get_frame_rect ();
-+        if (frame_rect.width <= 0 || frame_rect.height <= 0) {
-+            frame_actor.visible = false;
-+            visible = false;
-+            return;
-+        }
-+
-+        var window_actor = previewed_window.get_compositor_private () as Meta.WindowActor;
-+        var buffer_rect = previewed_window.get_buffer_rect ();
-+        var can_live_clone = !previewed_window.minimized &&
-+            !previewed_window.is_hidden () &&
-+            window_actor != null &&
-+            !window_actor.is_destroyed () &&
-+            window_actor.opacity > 0 &&
-+            buffer_rect.width > 0 &&
-+            buffer_rect.height > 0;
-+
-+        if (can_live_clone) {
-+            previewed_actor = window_actor;
-+            actor_destroy_id = window_actor.destroy.connect (() => {
-+                clear_clone ();
-+                if (previewed_window != null) {
-+                    frame_actor.fallback_fill = true;
-+                    frame_actor.content.invalidate ();
-+                }
-+            });
-+
-+            window_clone = new Clutter.Clone (window_actor) {
-+                reactive = false
-+            };
-+            insert_child_below (window_clone, frame_actor);
-+        }
-+
-+        frame_actor.fallback_fill = !can_live_clone;
-+        frame_actor.visible = true;
-+        visible = true;
-+
-+        update_geometry ();
-+    }
-+
-+    private void update_geometry () {
++    private void update_geometry (bool glide_geometry) {
 +        if (previewed_window == null) {
 +            return;
 +        }
 +
 +        var frame_rect = previewed_window.get_frame_rect ();
 +        if (frame_rect.width <= 0 || frame_rect.height <= 0) {
-+            frame_actor.visible = false;
++            ghost_actor.remove_all_transitions ();
++            ghost_actor.opacity = 0;
++            ghost_actor.visible = false;
 +            visible = false;
++            last_monitor = -1;
 +            return;
-+        }
-+
-+        if (window_clone != null) {
-+            var buffer_rect = previewed_window.get_buffer_rect ();
-+            if (buffer_rect.width > 0 && buffer_rect.height > 0) {
-+                window_clone.set_position (buffer_rect.x, buffer_rect.y);
-+                window_clone.set_size (buffer_rect.width, buffer_rect.height);
-+            }
 +        }
 +
 +        var monitor_index = previewed_window.get_monitor ();
++        last_monitor = monitor_index;
 +        var scale = monitor_index >= 0
 +            ? Utils.get_ui_scaling_factor (previewed_window.display, monitor_index)
 +            : 1.0f;
 +
-+        frame_actor.monitor_scale = scale;
-+        frame_actor.square_corners = previewed_window.fullscreen ||
++        ghost_actor.monitor_scale = scale;
++        ghost_actor.square_corners = previewed_window.fullscreen ||
 +            previewed_window.maximized_horizontally ||
 +            previewed_window.maximized_vertically;
-+        frame_actor.set_position (frame_rect.x, frame_rect.y);
-+        frame_actor.set_size (frame_rect.width, frame_rect.height);
-+        frame_actor.content.invalidate ();
-+        frame_actor.visible = true;
-+        visible = true;
++        ghost_actor.minimized_style = previewed_window.minimized;
++        ghost_actor.content.invalidate ();
++
++        var duration = Utils.get_animation_duration (TRANSITION_DURATION_MS);
++
++        if (glide_geometry && duration > 0) {
++            ghost_actor.visible = true;
++            visible = true;
++
++            ghost_actor.save_easing_state ();
++            ghost_actor.set_easing_mode (Clutter.AnimationMode.EASE_OUT_QUAD);
++            ghost_actor.set_easing_duration (duration);
++            ghost_actor.set_position (frame_rect.x, frame_rect.y);
++            ghost_actor.set_size (frame_rect.width, frame_rect.height);
++            ghost_actor.opacity = 255;
++            ghost_actor.restore_easing_state ();
++        } else {
++            var should_fade = (!visible || !ghost_actor.visible || ghost_actor.opacity < 255) && duration > 0;
++
++            ghost_actor.remove_all_transitions ();
++            ghost_actor.set_position (frame_rect.x, frame_rect.y);
++            ghost_actor.set_size (frame_rect.width, frame_rect.height);
++            ghost_actor.visible = true;
++            visible = true;
++
++            if (should_fade) {
++                ghost_actor.opacity = 0;
++                ghost_actor.save_easing_state ();
++                ghost_actor.set_easing_mode (Clutter.AnimationMode.EASE_OUT_QUAD);
++                ghost_actor.set_easing_duration (duration);
++                ghost_actor.opacity = 255;
++                ghost_actor.restore_easing_state ();
++            } else {
++                ghost_actor.opacity = 255;
++            }
++        }
 +    }
 +}
 diff --git a/src/meson.build b/src/meson.build

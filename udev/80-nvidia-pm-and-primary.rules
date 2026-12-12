@@ -1,0 +1,6 @@
+# Keep RTX 5070 (01:00.0), its HDA audio function (01:00.1), and its PCIe root port (00:01.1) out of runtime D3 / D3cold
+# Must match bind as well as add|change to override /usr/lib/udev/rules.d/71-nvidia.rules
+ACTION=="add|bind|change", SUBSYSTEM=="pci", KERNEL=="0000:00:01.1|0000:01:00.0|0000:01:00.1", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
+
+# Prefer NVIDIA discrete GPU as Mutter/GDM/Gala primary DRM device over AMD Radeon 610M iGPU
+ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", SUBSYSTEMS=="pci", DRIVERS=="nvidia", TAG+="mutter-device-preferred-primary"
