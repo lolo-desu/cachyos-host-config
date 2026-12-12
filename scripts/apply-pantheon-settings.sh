@@ -34,10 +34,9 @@ if has_schema org.gnome.mutter; then
   gsettings set org.gnome.mutter workspaces-only-on-primary true
 fi
 if has_schema org.gnome.mutter.wayland; then
-  # Keep XWayland coordinate space 1:1 with Wayland logical pixels under fractional scaling
-  # Fixes Fcitx5 ClassicUI (XcbUI) floating candidate popup appearing 2x up-and-left when
-  # Mutter auto-scales XWayland to ceil(1.25)=2x while forwarding logical IBus coords (fcitx/fcitx5#1711)
-  gsettings set org.gnome.mutter.wayland xwayland-scaling-factor 1.0
+  # Keep Mutter's native auto HiDPI XWayland scaling (2x / 186 DPI on 1.25x fractional displays)
+  # for razor-sharp Fcitx5 ClassicUI text; cursor positioning is fixed by scripts/build-fcitx5-xwayland-scale.sh
+  gsettings set org.gnome.mutter.wayland xwayland-scaling-factor 0.0
 fi
 if has_schema io.elementary.desktop.wm.behavior; then
   gsettings set io.elementary.desktop.wm.behavior overlay-action \

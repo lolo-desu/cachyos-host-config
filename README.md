@@ -35,7 +35,8 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 .
 ├── fcitx5/
 │   ├── classicui.conf              # Fcitx5 ClassicUI font & elementary-pantheon light/dark theme
-│   └── quickphrase.conf            # Disable Super+grave QuickPhrase trigger (frees Win+~ for New Workspace)
+│   ├── quickphrase.conf            # Disable Super+grave QuickPhrase trigger (frees Win+~ for New Workspace)
+│   └── ibus-xwayland-scale/        # Fcitx5 module addon: HiDPI 2x XWayland + pixel-exact IBus cursor tracking
 ├── fontconfig/
 │   └── fonts.conf                  # IBM Plex Sans SC + Maple Mono NF CN + BlexMono Nerd Font
 ├── gtk-4.0/
@@ -90,7 +91,7 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 
 ### 5. Fcitx5 & Satty (`fcitx5/classicui.conf`, `fcitx5/quickphrase.conf`, `satty/config.toml`)
 - **Fcitx5**: Horizontal candidate list, mouse-wheel paging, `IBM Plex Sans` fonts, Wayland fractional scaling enabled, paired with `elementary-pantheon` / `elementary-pantheon-dark` adaptive themes; `quickphrase.conf` disables the `Super+grave` QuickPhrase trigger (`TriggerKey=`) so `Super + ~` cleanly opens a new workspace.
-- **Fcitx5 Candidate Popup Positioning on Fractional Scaling (`org.gnome.mutter.wayland xwayland-scaling-factor = 1.0`)**: On Mutter 51 / Gala without `zwp_input_method_v2`, Fcitx5 renders its ClassicUI candidate popup via XWayland (`XcbUI`) using Wayland-logical cursor coordinates forwarded by Gala over `org.freedesktop.IBus`. With `xwayland-scaling-factor = 0.0` (auto), Mutter scales XWayland to `ceil(1.25) = 2×` (`4096×2304` vs `2048×1152` logical), causing the candidate popup to appear halved (`~50%` up and left of the caret, upstream `fcitx/fcitx5#1711`). Setting `xwayland-scaling-factor = 1.0` in `scripts/apply-pantheon-settings.sh` aligns XWayland 1:1 with Wayland logical coordinates while `ScaleWithDPI=True` in the theme preserves visual sizing.
+- **Fcitx5 Razor-Sharp HiDPI + Pixel-Exact Cursor Positioning (`fcitx5/ibus-xwayland-scale/`, `scripts/build-fcitx5-xwayland-scale.sh`)**: On Mutter 51 / Gala without `zwp_input_method_v2`, Fcitx5 renders its ClassicUI candidate popup via XWayland (`XcbUI`) while receiving Wayland-logical cursor coordinates over `org.freedesktop.IBus`. Keeping `xwayland-scaling-factor = 0.0` (auto `2×` / `4096×2304` / `186 DPI` on `1.25×` fractional displays) gives razor-sharp HiDPI candidate text, whereas forcing `1.0` causes blurry upscaling; without coordinate mapping, `2×` XWayland halves the popup's `(x, y)` position (`fcitx/fcitx5#1711`). The `pacman`-safe `ibusxwaylandscale` Fcitx5 module addon tracks Wayland logical outputs (`zxdg_output_manager_v1`) and XWayland outputs (`xcb-randr`) dynamically and maps `ibus`-on-`wayland:` cursor rects per-output into XWayland coordinates right before ClassicUI positions the popup, achieving **both razor-sharp 2× HiDPI rendering and pixel-exact cursor tracking** on single and multi-monitor layouts.
 - **Satty**: Rounded corners (`12px`), `arrow` initial tool, `wl-copy` integration, and instant copy-and-exit on `Enter` or right-click.
 
 ### 6. Pantheon `gsettings` & Custom `Super` Shortcuts (`scripts/apply-pantheon-settings.sh`)
