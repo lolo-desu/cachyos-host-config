@@ -1,0 +1,43 @@
+diff --git a/src/DBus.vala b/src/DBus.vala
+index d3c1659..ca0821f 100644
+--- a/src/DBus.vala
++++ b/src/DBus.vala
+@@ -202,6 +202,20 @@ public class Notifications.Server : Object {
+     }
+ 
+     private void send_confirmation (string icon_name, HashTable<string, Variant> hints) {
++        // libnotify >= 0.8.8 sends the notification icon via hints["image-path"]
++        // (leaving app_icon empty) when the server advertises spec_version >= 1.3.
++        string resolved_icon_name = icon_name;
++        unowned Variant? image_path_variant = hints.lookup ("image-path");
++        if (image_path_variant == null) {
++            image_path_variant = hints.lookup ("image_path");
++        }
++        if (image_path_variant != null && image_path_variant.is_of_type (VariantType.STRING)) {
++            var hint_icon = image_path_variant.get_string ();
++            if (hint_icon != "") {
++                resolved_icon_name = hint_icon;
++            }
++        }
++
+         double progress_value;
+         Variant? val = hints.lookup ("value");
+         if (val != null) {
+@@ -219,7 +233,7 @@ public class Notifications.Server : Object {
+ 
+         if (confirmation == null) {
+             confirmation = new Notifications.Confirmation (
+-                icon_name,
++                resolved_icon_name,
+                 progress_value
+             );
+             confirmation.close_request.connect (() => {
+@@ -227,7 +241,7 @@ public class Notifications.Server : Object {
+                 return Gdk.EVENT_PROPAGATE;
+             });
+         } else {
+-            confirmation.icon_name = icon_name;
++            confirmation.icon_name = resolved_icon_name;
+             confirmation.progress = progress_value;
+         }
+ 
