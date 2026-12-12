@@ -91,14 +91,57 @@ panel.translucent.color-light .composited-indicator spinner {
 }
 
 /* -------------------------------------------------------------------------
- * 3. Unify left / center text & right icon visual height (~14px) and alignment
+ * 3. Optical vertical alignment & uniform right-bar icon sizing/spacing
+ *
+ * - Center clock (IBM Plex Sans Latin metrics with deep unused descender box)
+ *   floats ~1.0px higher than pure-CJK "应用程序" and centered icons; nudging
+ *   padding-top: 2px brings Left, Center, and Right onto the exact same center.
+ * - Equalizes horizontal edge-to-edge gaps across tray items (16px pixel-size)
+ *   and system indicators (24px pixel-size with varying internal SVG margins).
  * ------------------------------------------------------------------------- */
 panel .composited-indicator label {
     font-size: 14px;
 }
 
+#datetime\/entry > revealer.composited-indicator {
+    padding-top: 2px;
+}
+
+/* Default slot padding for right-side tray items (ayatana-tray-N) & generic indicators */
+panel > box > box:last-child .composited-indicator {
+    padding: 0 7px;
+}
+
+#sound\/entry > revealer.composited-indicator {
+    padding: 0 5px;
+}
+
+#sound\/entry > revealer.composited-indicator image {
+    -gtk-icon-transform: scale(0.95);
+}
+
+#network\/entry > revealer.composited-indicator {
+    padding: 0 5px;
+}
+
 #network\/entry > revealer.composited-indicator image {
     -gtk-icon-transform: scale(0.92);
+}
+
+#bluetooth\/entry > revealer.composited-indicator {
+    padding: 0 4px;
+}
+
+#nightlight\/entry > revealer.composited-indicator {
+    padding: 0 5px;
+}
+
+#messages\/entry > revealer.composited-indicator {
+    padding: 0 3px;
+}
+
+#quick-settings\/entry > revealer.composited-indicator {
+    padding: 0 6px 0 4px;
 }
 
 /* -------------------------------------------------------------------------
@@ -110,7 +153,7 @@ panel .composited-indicator label {
  * ------------------------------------------------------------------------- */
 spinner.bluetooth-icon {
     animation: none;
-    min-width: 20px;
+    min-width: 16px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-bluetooth-active-symbolic");
@@ -121,6 +164,7 @@ spinner.bluetooth-icon {
 
 spinner.bluetooth-icon.paired {
     animation: none;
+    min-width: 18px;
     background-image: -gtk-icontheme("indicator-bluetooth-paired-symbolic");
 }
 
@@ -131,7 +175,7 @@ spinner.bluetooth-icon.disabled {
 
 spinner.night-light-icon {
     animation: none;
-    min-width: 22px;
+    min-width: 20px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-night-light-symbolic");
@@ -147,7 +191,7 @@ spinner.night-light-icon.disabled {
 
 spinner.mic-icon {
     animation: none;
-    min-width: 20px;
+    min-width: 18px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-microphone-symbolic");
