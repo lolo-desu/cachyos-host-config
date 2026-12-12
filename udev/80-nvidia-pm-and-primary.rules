@@ -2,5 +2,7 @@
 # Must match bind as well as add|change to override /usr/lib/udev/rules.d/71-nvidia.rules
 ACTION=="add|bind|change", SUBSYSTEM=="pci", KERNEL=="0000:00:01.1|0000:01:00.0|0000:01:00.1", ATTR{power/control}="on", ATTR{d3cold_allowed}="0"
 
-# Prefer NVIDIA discrete GPU as Mutter/GDM/Gala primary DRM device over AMD Radeon 610M iGPU
-ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", SUBSYSTEMS=="pci", DRIVERS=="nvidia", TAG+="mutter-device-preferred-primary"
+# Prefer NVIDIA discrete GPU (nvidia-drm) as Mutter/GDM/Gala primary DRM device over AMD Radeon 610M iGPU.
+# Require immediate parent to be the NVIDIA PCI device itself (ATTR{device/vendor}=="0x10de", ENV{ID_PATH}=="pci-????:??:??.?", DEVPATH!="*simple-framebuffer*")
+# so a child platform simple-framebuffer (simpledrm) device under 0000:01:00.0 cannot match when nvidia-drm fails to initialize.
+ACTION=="add|change", SUBSYSTEM=="drm", ENV{DEVTYPE}=="drm_minor", KERNEL=="card[0-9]*", DEVPATH!="*simple-framebuffer*", ENV{ID_PATH}=="pci-????:??:??.?", ATTR{device/vendor}=="0x10de", SUBSYSTEMS=="pci", DRIVERS=="nvidia", TAG+="mutter-device-preferred-primary"
