@@ -1,14 +1,116 @@
 /*
- * Workaround for Pantheon 8 Wingpanel indicators on GTK 4.24+:
- * GTK 4.24 removed CSS -gtk-icon-source rendering on GtkSpinner.
- * wingpanel-indicator-bluetooth 8.0.0 (as well as nightlight and sound mic)
- * still uses GtkSpinner + -gtk-icon-source for its panel icon.
- * Render the same embedded symbolic icons via background-image instead.
+ * Pantheon 8 Wingpanel customizations & GTK 4.24 fixes
+ * Environment: CachyOS + Pantheon 8 (Wayland / Gala) + IBM Plex Sans 10 + 1.25x scale
  */
 
+/* -------------------------------------------------------------------------
+ * 1. Top-bar geometry (0px maximized gap) & 100% transparent idle state
+ *
+ * Upstream Application.css sets `panel.translucent > box { margin-bottom: 4px; }`
+ * on top of `min-height: 30px`, causing Wingpanel to report a 34px strut to Gala
+ * at startup while shrinking to 30px when maximized (leaving a 4px wallpaper gap).
+ *
+ * Fix: lock panel height to a constant 32px (= exact 40.0 physical px at 1.25x)
+ * with zero bottom margin in all states, fully transparent when idle/translucent,
+ * and solid #000000 when a window is maximized.
+ * ------------------------------------------------------------------------- */
+panel {
+    background-color: transparent;
+}
+
+panel > box,
+panel.translucent > box,
+panel.translucent.color-dark > box,
+panel.translucent.color-light > box {
+    min-height: 32px;
+    margin-top: 0;
+    margin-bottom: 0;
+    border-radius: 0;
+    background-color: transparent;
+    background-image: none;
+    box-shadow: none;
+}
+
+panel.maximized,
+panel.maximized > box {
+    background-color: #000000;
+    background-image: none;
+    box-shadow: none;
+}
+
+/* Keep text & icons crisp over wallpaper when panel is 100% transparent */
+panel.translucent.color-dark .composited-indicator {
+    text-shadow:
+        0 0 2px alpha(black, 0.35),
+        0 1px 2px alpha(black, 0.65);
+}
+
+panel.translucent.color-dark .composited-indicator image,
+panel.translucent.color-dark .composited-indicator spinner {
+    -gtk-icon-shadow:
+        0 0 2px alpha(black, 0.35),
+        0 1px 2px alpha(black, 0.65);
+}
+
+panel.translucent.color-light .composited-indicator {
+    text-shadow:
+        0 0 2px alpha(white, 0.35),
+        0 1px 0 alpha(white, 0.3);
+}
+
+panel.translucent.color-light .composited-indicator image,
+panel.translucent.color-light .composited-indicator spinner {
+    -gtk-icon-shadow:
+        0 0 2px alpha(white, 0.35),
+        0 1px 0 alpha(white, 0.3);
+}
+
+/* -------------------------------------------------------------------------
+ * 2. Hide magnifying-glass icon next to Applications ("应用程序")
+ *
+ * Direct child combinators keep #app-launcher\/popover icons untouched.
+ * Uses -gtk-icon-size: 1px + margin-left: -1px instead of 0px to avoid
+ * GTK 4.24 `size > 0` criticals while collapsing layout width to 0px.
+ * ------------------------------------------------------------------------- */
+#app-launcher\/entry > revealer.composited-indicator {
+    padding-left: 10px;
+}
+
+#app-launcher\/entry > revealer.composited-indicator > grid > image {
+    -gtk-icon-size: 1px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    margin-left: -1px;
+    padding: 0;
+    opacity: 0;
+}
+
+#app-launcher\/entry > revealer.composited-indicator > grid > image + label {
+    padding-left: 0;
+}
+
+/* -------------------------------------------------------------------------
+ * 3. Unify left / center text & right icon visual height (~14px) and alignment
+ * ------------------------------------------------------------------------- */
+panel .composited-indicator label {
+    font-size: 14px;
+}
+
+#network\/entry > revealer.composited-indicator image {
+    -gtk-icon-transform: scale(0.92);
+}
+
+/* -------------------------------------------------------------------------
+ * 4. GTK 4.24 GtkSpinner indicator icon workaround (Bluetooth / Night Light / Mic)
+ *
+ * GTK 4.24 removed CSS -gtk-icon-source rendering on GtkSpinner.
+ * Render the embedded symbolic icons via background-image at unified ~14px
+ * visual glyph height and balanced horizontal width.
+ * ------------------------------------------------------------------------- */
 spinner.bluetooth-icon {
     animation: none;
-    min-width: 24px;
+    min-width: 20px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-bluetooth-active-symbolic");
@@ -29,11 +131,11 @@ spinner.bluetooth-icon.disabled {
 
 spinner.night-light-icon {
     animation: none;
-    min-width: 24px;
+    min-width: 22px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-night-light-symbolic");
-    background-size: 24px 24px;
+    background-size: 19px 19px;
     background-position: center;
     background-repeat: no-repeat;
 }
@@ -45,11 +147,11 @@ spinner.night-light-icon.disabled {
 
 spinner.mic-icon {
     animation: none;
-    min-width: 24px;
+    min-width: 20px;
     min-height: 24px;
     opacity: 1;
     background-image: -gtk-icontheme("indicator-microphone-symbolic");
-    background-size: 24px 24px;
+    background-size: 23px 23px;
     background-position: center;
     background-repeat: no-repeat;
 }
