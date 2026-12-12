@@ -1,0 +1,44 @@
+diff --git a/wingpanel-interface/BackgroundManager.vala b/wingpanel-interface/BackgroundManager.vala
+index 4d4f8d0..e7e0f80 100644
+--- a/wingpanel-interface/BackgroundManager.vala
++++ b/wingpanel-interface/BackgroundManager.vala
+@@ -112,6 +112,10 @@ public class WingpanelInterface.BackgroundManager : Object {
+             check_for_state_change (SNAP_DURATION);
+         });
+ 
++        window.shown.connect (() => {
++            check_for_state_change (SNAP_DURATION);
++        });
++
+         window.workspace_changed.connect (() => {
+             check_for_state_change (WORKSPACE_SWITCH_DURATION);
+         });
+@@ -163,10 +167,12 @@ public class WingpanelInterface.BackgroundManager : Object {
+         bool has_maximized_window = false;
+ 
+         foreach (unowned var window in current_workspace.list_windows ()) {
+-            if (!window.is_on_primary_monitor () || window.minimized) {
++            var rect = window.get_frame_rect ();
++            if (!window.is_on_primary_monitor () || window.minimized || window.is_hidden () ||
++                rect.width <= 0 || rect.height <= 0 || !Gala.Utils.get_window_is_normal (window)) {
+                 continue;
+             }
+-            
++
+             if (window.fullscreen) {
+                 has_fullscreen_window = true;
+             } else if (window.maximized_vertically) {
+@@ -176,10 +182,10 @@ public class WingpanelInterface.BackgroundManager : Object {
+ 
+         BackgroundState new_state;
+ 
+-        if (has_fullscreen_window) {
+-            new_state = BackgroundState.TRANSLUCENT_LIGHT;
+-        } else if (has_maximized_window) {
++        if (has_maximized_window) {
+             new_state = BackgroundState.MAXIMIZED;
++        } else if (has_fullscreen_window) {
++            new_state = BackgroundState.TRANSLUCENT_LIGHT;
+         } else if (bk_color_info == null) {
+             new_state = BackgroundState.TRANSLUCENT_LIGHT;
+         } else {
