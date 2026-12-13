@@ -1,0 +1,12 @@
+[Unit]
+Description=Selective Mihomo TUN policy routes for leaked Capcom CloudFront/AWS CIDRs
+After=network-online.target mihomo.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/shorin-netns-direct/apply-capcom-policy-routes
+
+[Install]
+WantedBy=multi-user.target

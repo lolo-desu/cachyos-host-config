@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Launch Steam Proton games (e.g. Monster Hunter Wilds on GE-Proton11-18)
+# inside UU's shorin-proton-wrapper network + DNS mount namespace WITHOUT
+# sharing UU's ~/.proton prefix or WE-Proton runner.
+# Passing the wrapped command as a single quoted string to bash -c bypasses
+# shorin-proton-wrapper's take_steam_command() interceptor and uses its
+# run_linux_target() netns path cleanly.
+set -euo pipefail
+
+if [[ $# -eq 0 ]]; then
+  echo "Usage: mh-wilds-uu-launch <command> [args...]" >&2
+  exit 2
+fi
+
+cmd=("$@")
+exec /usr/local/bin/shorin-proton-wrapper /usr/bin/bash -c "exec ${cmd[*]@Q}"

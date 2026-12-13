@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dynamically resolve AMD Radeon iGPU render node (vendor 0x1002) and PCI tag,
+# falling back to /dev/dri/renderD129 and pci-0000_10_00_0.
+AMD_RENDER_NODE=""
+AMD_PCI_PRIME=""
+for node in /sys/class/drm/renderD*; do
+    if [[ -r "${node}/device/vendor" ]] && [[ "$(cat "${node}/device/vendor")" == "0x1002" ]]; then
+        AMD_RENDER_NODE="/dev/dri/$(basename "${node}")"
+        if [[ -r "${node}/device/uevent" ]]; then
+            pci_slot="$(sed -n 's/^PCI_SLOT_NAME=//p' "${node}/device/uevent" | head -n 1)"
+            if [[ -n "${pci_slot}" ]]; then
+                AMD_PCI_PRIME="pci-${pci_slot//[:.]/_}"
+            fi
+        fi
+        break
+    fi
+done
+AMD_RENDER_NODE="${AMD_RENDER_NODE:-/dev/dri/renderD129}"
+AMD_PCI_PRIME="${AMD_PCI_PRIME:-pci-0000_10_00_0}"
+
+# Pin GLVND / Mesa / Vulkan / VA-API / Mozilla DRM strictly to AMD Radeon 610M iGPU
+# so Firefox consumes 0 MiB RTX 5070 VRAM.
+# Note: On Wayland under NVIDIA Gala (renderD128), Firefox's profile must also have
+# user_pref("gfx.webrender.software", true); in user.js so Wayland window surfaces
+# present via wl_shm instead of triggering cross-GPU zwp_linux_dmabuf_v1 import errors.
+export __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+export __GLX_VENDOR_LIBRARY_NAME="mesa"
+export VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export DRI_PRIME="${AMD_PCI_PRIME}"
+export LIBVA_DRIVER_NAME="radeonsi"
+export VDPAU_DRIVER="radeonsi"
+export MOZ_DRM_DEVICE="${AMD_RENDER_NODE}"
+
+if [[ -n "${WAYLAND_DISPLAY:-}" && "${MOZ_ENABLE_WAYLAND:-1}" != "0" ]]; then
+    export MOZ_ENABLE_WAYLAND=1
+fi
+
+exec /usr/lib/firefox/firefox "$@"
