@@ -91,6 +91,20 @@ public:
                 onCursorRectChanged(static_cast<CursorRectChangedEvent &>(event));
             });
 
+        capWatcher_ = instance_->watchEvent(
+            EventType::InputContextCapabilityChanged,
+            EventWatcherPhase::PreInputMethod, [this](Event &event) {
+                stripClientSideInputPanel(
+                    static_cast<CapabilityChangedEvent &>(event).inputContext());
+            });
+
+        icCreatedWatcher_ = instance_->watchEvent(
+            EventType::InputContextCreated,
+            EventWatcherPhase::PreInputMethod, [this](Event &event) {
+                stripClientSideInputPanel(
+                    static_cast<InputContextEvent &>(event).inputContext());
+            });
+
         if (auto *wl = wayland()) {
             wlCreated_ = wl->call<IWaylandModule::addConnectionCreatedCallback>(
                 [this](const std::string &name, wl_display *display,
@@ -127,6 +141,8 @@ public:
     }
 
     ~IBusXWaylandScale() override {
+        icCreatedWatcher_.reset();
+        capWatcher_.reset();
         cursorWatcher_.reset();
         detachXcb();
         detachWayland();
@@ -531,9 +547,30 @@ private:
         adjusting_ = false;
     }
 
+    void stripClientSideInputPanel(InputContext *ic) {
+        if (adjustingCap_ || !ic) {
+            return;
+        }
+        if (ic->program() != "wechat") {
+            return;
+        }
+        auto flags = ic->capabilityFlags();
+        if (flags.test(CapabilityFlag::ClientSideInputPanel)) {
+            adjustingCap_ = true;
+            ic->setCapabilityFlags(
+                flags.unset(CapabilityFlag::ClientSideInputPanel));
+            adjustingCap_ = false;
+            FCITX_INFO() << "ibusxwaylandscale: stripped ClientSideInputPanel "
+                            "for program=" << ic->program();
+        }
+    }
+
     bool adjusting_ = false;
+    bool adjustingCap_ = false;
 
     std::unique_ptr<HandlerTableEntry<EventHandler>> cursorWatcher_;
+    std::unique_ptr<HandlerTableEntry<EventHandler>> capWatcher_;
+    std::unique_ptr<HandlerTableEntry<EventHandler>> icCreatedWatcher_;
     std::unique_ptr<HandlerTableEntry<WaylandConnectionCreated>> wlCreated_;
     std::unique_ptr<HandlerTableEntry<WaylandConnectionClosed>> wlClosed_;
     std::unique_ptr<HandlerTableEntry<XCBConnectionCreated>> xcbCreated_;
