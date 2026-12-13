@@ -13,6 +13,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_ICON_THEME="${SCRIPT_DIR}/../patches/wingpanel-respect-icon-theme.patch"
+PATCH_POPOVER_FOCUS="${SCRIPT_DIR}/../patches/wingpanel-wayland-popover-focus.patch"
 TAG="${WINGPANEL_TAG:-8.0.4}"
 
 WORKDIR="$(mktemp -d)"
@@ -30,8 +31,9 @@ git -C "$WORKDIR/src" cherry-pick -n \
   8926c60ac819b12b45cca52ee59b63f7158ee403
 git -C "$WORKDIR/src" apply -3 "$WORKDIR/arch/wingpanel-mutter51.patch"
 
-# Apply custom icon-theme fix
+# Apply custom fixes (icon theme + Wayland popover focus / Super+Space reliability)
 git -C "$WORKDIR/src" apply "$PATCH_ICON_THEME"
+git -C "$WORKDIR/src" apply "$PATCH_POPOVER_FOCUS"
 
 # Configure with --prefix=/usr so indicator search dir (/usr/lib/wingpanel-9) and locale dir match system Wingpanel
 meson setup "$WORKDIR/build" "$WORKDIR/src" \

@@ -66,7 +66,7 @@ if has_schema io.elementary.desktop.wm.keybindings; then
 fi
 if has_schema io.elementary.desktop.wm.behavior; then
   gsettings set io.elementary.desktop.wm.behavior panel-main-menu-action \
-    'io.elementary.wingpanel --toggle-indicator=app-launcher'
+    'gdbus call --session --dest org.elementary.wingpanel --object-path /org/elementary/wingpanel --method org.gtk.Actions.Activate toggle-indicator "[<'\''app-launcher'\''>]" "{}"'
 fi
 
 echo "==> Configuring Workspace (Super+1..9), Dock (Super+F1..F9), and New Workspace (Super+~)..."

@@ -204,3 +204,20 @@ spinner.mic-icon.disabled {
     animation: none;
     background-image: -gtk-icontheme("indicator-microphone-muted-symbolic");
 }
+
+/* -------------------------------------------------------------------------
+ * 5. Keep Wingpanel popover / Applications Menu icons vivid in :backdrop
+ *    (io.elementary.stylesheet applies button:backdrop { filter: opacity(0.5); }
+ *    which washes out AppButton icons whenever Wingpanel briefly lacks focus).
+ * ------------------------------------------------------------------------- */
+panel popover button:backdrop,
+panel popover button:backdrop image,
+panel popover button:backdrop label,
+panel popover image:backdrop {
+    filter: none;
+    opacity: 1;
+}
+
+panel popover button.flat:backdrop {
+    background-image: none;
+}
