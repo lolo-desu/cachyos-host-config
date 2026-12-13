@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/oopz-electron"
+
+# Dynamically resolve AMD Radeon iGPU render node (vendor 0x1002), falling back to renderD129.
+AMD_RENDER_NODE=""
+for node in /sys/class/drm/renderD*; do
+    if [[ -r "${node}/device/vendor" ]] && [[ "$(cat "${node}/device/vendor")" == "0x1002" ]]; then
+        AMD_RENDER_NODE="/dev/dri/$(basename "${node}")"
+        break
+    fi
+done
+AMD_RENDER_NODE="${AMD_RENDER_NODE:-/dev/dri/renderD129}"
+
+# Pin GLVND / Mesa / Vulkan / VA-API strictly to AMD Radeon 610M iGPU (0 MiB NVIDIA VRAM).
+export __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+export __GLX_VENDOR_LIBRARY_NAME="mesa"
+export VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export DRI_PRIME="pci-0000_10_00_0"
+export LIBVA_DRIVER_NAME="radeonsi"
+export VDPAU_DRIVER="radeonsi"
+
+# Select native Wayland + Fcitx5/Rime IME on Wayland sessions, or X11 under X11/agent-gui.
+# Note: Electron 43 (Chromium 148) removed --ozone-platform-hint, so pass --ozone-platform explicitly.
+OZONE_FLAGS=()
+has_ozone_override=0
+for arg in "$@"; do
+    if [[ "${arg}" == --ozone-platform* ]]; then
+        has_ozone_override=1
+        break
+    fi
+done
+
+if [[ "${has_ozone_override}" -eq 0 ]]; then
+    if [[ -n "${WAYLAND_DISPLAY:-}" && "${ELECTRON_OZONE_PLATFORM_HINT:-}" != "x11" ]]; then
+        # Present Wayland surfaces via wl_shm (--disable-gpu-compositing) to avoid
+        # cross-GPU zwp_linux_dmabuf_v1 import crashes when Gala runs on NVIDIA (renderD128)
+        # while OOPZ renders on AMD iGPU (renderD129). WebGL2/2D canvas/raster/VA-API
+        # still execute on the AMD iGPU with 0 MiB NVIDIA VRAM and native Wayland scaling.
+        OZONE_FLAGS+=(
+            --ozone-platform=wayland
+            --disable-gpu-compositing
+            --enable-wayland-ime
+            --wayland-text-input-version=3
+        )
+    else
+        # Under X11 (e.g. Xvnc / XWayland), ANGLE-Vulkan renders directly on AMD RADV
+        # without triggering cross-GPU X11 DRI3 pixmap import failures.
+        OZONE_FLAGS+=(
+            --ozone-platform=x11
+            --use-gl=angle
+            --use-angle=vulkan
+        )
+    fi
+fi
+
+exec /usr/bin/electron43 "${APP_DIR}" \
+    --render-node-override="${AMD_RENDER_NODE}" \
+    "${OZONE_FLAGS[@]}" \
+    "$@"

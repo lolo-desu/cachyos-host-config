@@ -1,0 +1,8 @@
+{
+  "name": "oopz",
+  "version": "1.0.0",
+  "description": "Minimal Electron 43 wrapper for OOPZ (web.oopz.cn) with AMD iGPU offload and Wayland IME",
+  "main": "main.js",
+  "desktopName": "oopz.desktop",
+  "private": true
+}

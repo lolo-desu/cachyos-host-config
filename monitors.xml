@@ -25,7 +25,7 @@
       <y>0</y>
       <scale>1.25</scale>
       <transform>
-        <rotation>right</rotation>
+        <rotation>upside_down</rotation>
         <flipped>no</flipped>
       </transform>
       <monitor>

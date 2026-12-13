@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OOPZ
+GenericName=游戏语音
+Comment=OOPZ Voice Chat (Electron 43 on AMD iGPU)
+Exec=/home/milo/.local/bin/oopz %U
+Icon=oopz
+Terminal=false
+StartupNotify=true
+StartupWMClass=oopz
+Categories=Network;AudioVideo;Chat;
