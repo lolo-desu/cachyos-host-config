@@ -221,3 +221,29 @@ panel popover image:backdrop {
 panel popover button.flat:backdrop {
     background-image: none;
 }
+
+/* -------------------------------------------------------------------------
+ * 6. Unified 10px window corner radius (matches gala-rounded-corners)
+ *
+ * Harmonizes libadwaita (default 15px --window-radius) and elementary GTK4
+ * (default ~6.5px) to the exact same 10px curvature enforced by Gala's
+ * rounded-corners compositor shader across all Wayland/XWayland apps.
+ * Maximized, fullscreen, tiled windows and Wingpanel stay sharp (0px).
+ * ------------------------------------------------------------------------- */
+:root {
+    --window-radius: 10px;
+}
+
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.popup):not(.tooltip):not(panel) {
+    border-radius: 10px;
+}
+
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.popup):not(.tooltip):not(panel) > headerbar,
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.popup):not(.tooltip):not(panel) > .titlebar {
+    border-radius: 10px 10px 0 0;
+}
+
+panel,
+panel > box {
+    border-radius: 0;
+}
