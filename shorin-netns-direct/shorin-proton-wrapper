@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Pacman-safe wrapper around /usr/bin/shorin-proton-wrapper that enables
+# seamless Mihomo TUN + Fake-IP coexistence for --netns (pasta) sessions:
+#   - Host-side actions (--update, --install, runtime download) keep host proxy
+#   - pasta outbound sockets bind to the physical NIC IP (-o) to bypass Mihomo TUN
+#   - Session keeper & joined processes share a private mount namespace with real
+#     DNS (223.5.5.5 / 119.29.29.29), no nss-resolve Fake-IP leak, and no proxy env
+set -euo pipefail
+
+SHIM_BIN="/usr/local/lib/shorin-netns-direct/bin"
+case ":${PATH:-}:" in
+  *":$SHIM_BIN:"*) ;;
+  *) export PATH="$SHIM_BIN${PATH:+:$PATH}" ;;
+esac
+
+exec /usr/bin/shorin-proton-wrapper "$@"

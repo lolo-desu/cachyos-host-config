@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Runs inside pasta's userns + netns before exec'ing shorin-proton-wrapper's
+# --session-keeper. Creates a private mount namespace (zero extra parent PID)
+# with real public DNS in /etc/resolv.conf and nss-resolve disabled in
+# /etc/nsswitch.conf so neither glibc nor Wine/Proton receives Mihomo Fake-IPs,
+# and shorin-proton-wrapper's pin_name_server_routes() pins host routes for the
+# real DNS servers around the accelerator's WinTUN adapter.
+set -euo pipefail
+
+BASE_DIR="${XDG_RUNTIME_DIR:-/tmp}/shorin-proton-wrapper/netns-dns"
+mkdir -p "$BASE_DIR"
+chmod 755 "$BASE_DIR" 2>/dev/null || true
+
+RESOLV_FILE="$BASE_DIR/resolv.conf"
+NSSWITCH_FILE="$BASE_DIR/nsswitch.conf"
+
+DNS_SERVERS="${SHORIN_NETNS_DNS:-223.5.5.5 119.29.29.29}"
+tmp_resolv="$(mktemp "$BASE_DIR/.resolv.XXXXXX")"
+{
+  printf '# Direct DNS for shorin-proton-wrapper netns (bypasses Mihomo Fake-IP)\n'
+  for ns in $DNS_SERVERS; do
+    printf 'nameserver %s\n' "$ns"
+  done
+} > "$tmp_resolv"
+chmod 644 "$tmp_resolv"
+mv -f "$tmp_resolv" "$RESOLV_FILE"
+
+tmp_nss="$(mktemp "$BASE_DIR/.nsswitch.XXXXXX")"
+if [[ -r /etc/nsswitch.conf ]]; then
+  sed -E '/^hosts:/ s/[[:space:]]+resolve([[:space:]]+\[[^]]*\])?//g' /etc/nsswitch.conf > "$tmp_nss"
+else
+  printf 'hosts: files myhostname dns\n' > "$tmp_nss"
+fi
+chmod 644 "$tmp_nss"
+mv -f "$tmp_nss" "$NSSWITCH_FILE"
+
+exec env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
+  unshare -m --propagation slave -- /bin/sh -c '
+    mount --bind "$1" /etc/resolv.conf
+    mount --bind "$2" /etc/nsswitch.conf
+    shift 2
+    exec "$@"
+  ' enter-mount-ns "$RESOLV_FILE" "$NSSWITCH_FILE" "$@"

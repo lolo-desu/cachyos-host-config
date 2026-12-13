@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Shim for nsenter invoked by shorin-proton-wrapper when joining a session keeper:
+# - Adds -m (enter keeper's private mount namespace with real /etc/resolv.conf &
+#   /etc/nsswitch.conf) and --wd=. (preserve caller's CWD) when the keeper owns
+#   a distinct mount namespace.
+# - Clears host proxy env vars (http_proxy/https_proxy/all_proxy) inside the netns
+#   so apps inside the accelerator namespace never leak to Mihomo's 127.0.0.1:7890.
+set -euo pipefail
+
+REAL_NSENTER="/usr/bin/nsenter"
+
+if [[ $# -ge 6 \
+   && "$1" == "-t" \
+   && "$2" =~ ^[0-9]+$ \
+   && "$3" == "-U" \
+   && "$4" == "-n" \
+   && "$5" == "--preserve-credentials" \
+   && "$6" == "--" ]]; then
+  keeper="$2"
+  shift 6
+  self_mnt="$(readlink /proc/self/ns/mnt 2>/dev/null || true)"
+  keeper_mnt="$(readlink "/proc/$keeper/ns/mnt" 2>/dev/null || true)"
+  if [[ -n "$keeper_mnt" && "$keeper_mnt" != "$self_mnt" ]]; then
+    exec "$REAL_NSENTER" -t "$keeper" -U -m -n --preserve-credentials --wd=. -- \
+      env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
+      "$@"
+  else
+    exec "$REAL_NSENTER" -t "$keeper" -U -n --preserve-credentials -- \
+      env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
+      "$@"
+  fi
+fi
+
+exec "$REAL_NSENTER" "$@"

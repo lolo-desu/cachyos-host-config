@@ -46,7 +46,9 @@ This dotfiles repo is part of a 4-repository Pantheon 8 on CachyOS suite:
 ├── satty/
 │   └── config.toml                 # Wayland screenshot annotator configuration
 ├── scripts/
-│   └── apply-pantheon-settings.sh  # Reproducible Pantheon gsettings (fonts, icon theme, Super keys)
+│   ├── apply-pantheon-settings.sh      # Reproducible Pantheon gsettings (fonts, icon theme, Super keys)
+│   └── install-shorin-netns-direct.sh  # Pacman-safe installer for shorin-proton-wrapper + Mihomo coexistence
+├── shorin-netns-direct/                # Pacman-safe pasta/nsenter shims for direct physical NIC + real DNS in netns
 ├── sunshine/
 │   └── sunshine.conf               # Sunshine KMS + NVENC streaming config (zero credentials)
 ├── sysctl/
@@ -121,6 +123,13 @@ Applies fonts (`IBM Plex Sans 10`, `Maple Mono NF CN 10`, titlebar, Terminal, Co
 - **Valve Proton NTFS Fix**: Symlinks `/mnt/win_d/SteamLibrary/steamapps/{compatdata,shadercache}` to `~/.local/share/Steam/steamapps/{compatdata,shadercache}` so Wine/Proton prefixes and Vulkan shader caches always live on native Linux Btrfs (avoiding NTFS colon-filename and permission issues).
 - **Monster Hunter Wilds (`2246340`) Launch Setup**: Paired with `WE-Proton Latest` (`CompatToolMapping` internal ID `WE-Proton-Latest`) and launch options `PROTON_LOCAL_SHADER_CACHE=1 PROTON_DLSS_UPGRADE=1 VKD3D_DISABLE_EXTENSIONS=VK_EXT_descriptor_heap game-performance shorin-proton-wrapper %command%`.
 
+### 8. Mihomo TUN / Fake-IP + Game Accelerator (`shorin-proton-wrapper` `pasta` netns) Seamless Coexistence (`shorin-netns-direct/`, `scripts/install-shorin-netns-direct.sh`)
+Allows running Windows game accelerators (e.g. **biubiu加速器**) and games (e.g. **Monster Hunter Wilds**) inside `shorin-proton-wrapper`'s isolated `pasta` network namespace with **real public DNS + direct physical-NIC routing** while keeping the host's Mihomo TUN + Fake-IP proxy 100% active for all other apps:
+- **Direct Physical-NIC Bypass (`pasta -o <physical-IPv4>`)**: Auto-detects the active non-TUN IPv4 address from `ip -4 route show default table main` and passes `-o <ip>` to `pasta`. Local sockets bound to the physical NIC IP skip Mihomo's `auto-route` rule (`table 2022` / `Meta` TUN and `dns-hijack: any:53`) completely while preserving `pasta`'s gateway-to-host-loopback mapping (`SteamForward` on `127.0.0.1:57343`).
+- **Private Mount-Namespace Real DNS (`enter-mount-ns` + `nsenter -m`)**: Runs the session keeper and every joining process (including Steam Linux Runtime `steamrt4` / Proton / Wine) inside a shared private mount namespace (`unshare -m --propagation slave`, zero extra parent PID) where `/etc/resolv.conf` points to real DNS (`223.5.5.5`, `119.29.29.29`, overridable via `SHORIN_NETNS_DNS`) and `/etc/nsswitch.conf` omits `resolve` (preventing `libnss_resolve` from querying host `systemd-resolved` -> Mihomo Fake-IP `198.18.0.2`). `shorin-proton-wrapper`'s built-in `pin_name_server_routes()` automatically pins `/32` host routes for both DNS servers around the accelerator's WinTUN adapter.
+- **Zero Proxy Env Leak inside Netns**: Clears `http_proxy` / `https_proxy` / `all_proxy` only across the `pasta`/`nsenter` netns boundary so host-side `shorin-proton-wrapper --update` / `--install` still uses the host proxy.
+- **Defense-in-Depth in Mihomo**: Adds `find-process-mode: strict` and `- 'PROCESS-NAME,pasta,DIRECT'` at the top of `rules:` in `/etc/mihomo/config.yaml` (no credentials or subscription URLs stored in this repo).
+
 ---
 
 ## Installation / 安装与使用
@@ -151,6 +160,9 @@ sudo sysctl --system
 # Fix F1–F12 default mode on GS3104T-PRO / 05ac:024f keyboards
 sudo install -Dm644 modprobe.d/hid_apple.conf /etc/modprobe.d/hid_apple.conf
 # Reload hid_apple or reboot (and rebuild initramfs if hid_apple is in initramfs)
+
+# Install pacman-safe shorin-proton-wrapper + Mihomo TUN/Fake-IP coexistence shims
+./scripts/install-shorin-netns-direct.sh
 ```
 
 ### Apply Pantheon `gsettings` / 应用 Pantheon 桌面与快捷键设置

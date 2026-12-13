@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Shim for pasta invoked by shorin-proton-wrapper:
+# 1. Dynamically binds outbound IPv4 sockets (-o <physical-NIC-IPv4>) so all
+#    netns TCP/UDP traffic (including port 53 DNS) bypasses Mihomo TUN (table 2022)
+#    and dns-hijack while keeping pasta's gateway-to-host-loopback SteamForward working.
+# 2. Wraps --session-keeper in enter-mount-ns for isolated real DNS (/etc/resolv.conf
+#    + /etc/nsswitch.conf).
+set -euo pipefail
+
+REAL_PASTA="/usr/bin/pasta"
+ENTER_MOUNT_NS="/usr/local/lib/shorin-netns-direct/enter-mount-ns"
+
+detect_physical_ipv4() {
+  python3 - <<'PY' 2>/dev/null || true
+import json, re, subprocess
+
+SKIP_RE = re.compile(r'^(lo|Meta|meta|utun|tun|tap|wg|mihomo|clash|sing|docker|virbr|br-|veth|tailscale|zt)')
+try:
+    routes = json.loads(subprocess.check_output(
+        ['ip', '-4', '-j', 'route', 'show', 'default', 'table', 'main'],
+        text=True
+    ))
+except Exception:
+    routes = []
+
+candidates = [r for r in routes if r.get('dev') and not SKIP_RE.match(r['dev'])]
+candidates.sort(key=lambda r: r.get('metric', 0))
+for r in candidates:
+    if r.get('prefsrc'):
+        print(r['prefsrc'])
+        raise SystemExit(0)
+    try:
+        addrs = json.loads(subprocess.check_output(
+            ['ip', '-4', '-j', 'addr', 'show', 'dev', r['dev'], 'scope', 'global'],
+            text=True
+        ))
+        for iface in addrs:
+            for info in iface.get('addr_info', []):
+                if info.get('family') == 'inet' and info.get('local'):
+                    print(info['local'])
+                    raise SystemExit(0)
+    except Exception:
+        pass
+PY
+}
+
+pasta_args=()
+cmd_args=()
+seen_sep=0
+has_outbound=0
+is_info_query=0
+
+for arg in "$@"; do
+  if [[ $seen_sep -eq 0 ]]; then
+    if [[ "$arg" == "--" ]]; then
+      seen_sep=1
+      continue
+    fi
+    case "$arg" in
+      --version|-v|--help|-h) is_info_query=1 ;;
+      -o|--outbound|--outbound=*) has_outbound=1 ;;
+    esac
+    pasta_args+=("$arg")
+  else
+    cmd_args+=("$arg")
+  fi
+done
+
+if [[ $is_info_query -eq 1 ]]; then
+  exec "$REAL_PASTA" "$@"
+fi
+
+if [[ $has_outbound -eq 0 ]]; then
+  phys_ip="$(detect_physical_ipv4)"
+  if [[ -n "$phys_ip" ]]; then
+    pasta_args=(-o "$phys_ip" "${pasta_args[@]}")
+  fi
+fi
+
+if [[ $seen_sep -eq 1 ]]; then
+  is_keeper=0
+  for a in "${cmd_args[@]}"; do
+    if [[ "$a" == "--session-keeper" ]]; then
+      is_keeper=1
+      break
+    fi
+  done
+  if [[ $is_keeper -eq 1 && -x "$ENTER_MOUNT_NS" ]]; then
+    exec "$REAL_PASTA" "${pasta_args[@]}" -- "$ENTER_MOUNT_NS" "${cmd_args[@]}"
+  fi
+  exec "$REAL_PASTA" "${pasta_args[@]}" -- "${cmd_args[@]}"
+else
+  exec "$REAL_PASTA" "${pasta_args[@]}"
+fi
