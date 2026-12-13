@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=QQ
+Exec=/home/milo/.local/bin/qq-igpu %U
+Terminal=false
+Type=Application
+Icon=qq
+StartupWMClass=QQ
+Categories=Network;
+Comment=QQ

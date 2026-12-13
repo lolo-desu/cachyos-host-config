@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Ensures leaked Capcom CloudFront / AWS CIDRs (outside NetEase UU's static
-# Wintun whitelist) from pasta (-o <phys_ip>) enter Mihomo TUN (table 2022)
+# Ensures leaked Capcom CloudFront / AWS / AzureEdge CIDRs (outside NetEase UU's
+# static Wintun whitelist) from pasta (-o <phys_ip>) enter Mihomo TUN (table 2022)
 # instead of raw China Mobile, while Mihomo's own SO_BINDTODEVICE sockets
 # still bypass table 2022 with zero routing loop.
 set -euo pipefail
@@ -10,8 +10,10 @@ TABLE=2022
 CIDRS=(
   13.35.0.0/16
   13.224.0.0/14
+  13.107.0.0/16
   52.192.0.0/11
   18.64.0.0/14
+  150.171.0.0/16
 )
 
 existing="$(ip -4 rule show pref "$PREF" 2>/dev/null || true)"
