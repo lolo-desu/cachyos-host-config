@@ -1,0 +1,106 @@
+diff --git a/lib/Widgets/Icon.vala b/lib/Widgets/Icon.vala
+index 1111111..2222222 100644
+--- a/lib/Widgets/Icon.vala
++++ b/lib/Widgets/Icon.vala
+@@ -6,11 +6,50 @@
+  */
+ 
+ public class Gala.Icon : Clutter.Actor {
++    private class ThemeMonitor : Object {
++        private static ThemeMonitor? instance = null;
++
++        public signal void changed ();
++
++        public Gtk.IconTheme icon_theme { get; private set; }
++        private GLib.Settings? interface_settings = null;
++
++        private ThemeMonitor () {
++            icon_theme = new Gtk.IconTheme ();
++
++            unowned var schema_source = SettingsSchemaSource.get_default ();
++            if (schema_source != null) {
++                var schema = schema_source.lookup ("org.gnome.desktop.interface", true);
++                if (schema != null && schema.has_key ("icon-theme")) {
++                    interface_settings = new GLib.Settings ("org.gnome.desktop.interface");
++                    interface_settings.changed["icon-theme"].connect (() => {
++                        sync_theme_name ();
++                        icon_pixbufs.remove_all ();
++                        changed ();
++                    });
++                }
++            }
++
++            sync_theme_name ();
++        }
++
++        public static ThemeMonitor get_default () {
++            if (instance == null) {
++                instance = new ThemeMonitor ();
++            }
++            return instance;
++        }
++
++        private void sync_theme_name () {
++            string name = "";
++            if (interface_settings != null) {
++                name = interface_settings.get_string ("icon-theme").strip ();
++            }
++            icon_theme.set_theme_name (name != "" ? name : "elementary");
++        }
++    }
++
+     private class GIconSource : Object, IconSource {
+-        private static Gtk.IconTheme icon_theme = new Gtk.IconTheme () {
+-            theme_name = "elementary"
+-        };
+-
+         public GLib.Icon gicon { get; construct; }
+ 
+         public GIconSource (GLib.Icon gicon) {
+@@ -23,7 +61,7 @@ public class Gala.Icon : Clutter.Actor {
+         }
+ 
+         public Gdk.Pixbuf create_pixbuf (int size, float scale) throws Error {
+-            var icon_paintable = icon_theme.lookup_by_gicon (gicon, size, (int) Math.ceilf (scale), NONE, 0);
++            var icon_paintable = ThemeMonitor.get_default ().icon_theme.lookup_by_gicon (gicon, size, (int) Math.ceilf (scale), NONE, 0);
+ 
+             var file = icon_paintable?.file;
+             if (file == null) {
+@@ -88,10 +126,25 @@ public class Gala.Icon : Clutter.Actor {
+         Object (icon_size: icon_size, monitor_scale: monitor_scale, resource_path: resource_path);
+     }
+ 
++    private ulong theme_changed_id = 0;
++
+     construct {
+         notify["icon-size"].connect (load_pixbuf);
+         notify["monitor-scale"].connect (load_pixbuf);
+         resource_scale_changed.connect (load_pixbuf);
++
++        var theme_monitor = ThemeMonitor.get_default ();
++        theme_changed_id = theme_monitor.changed.connect (() => {
++            if (source != null) {
++                load_pixbuf ();
++            }
++        });
++        destroy.connect (() => {
++            if (theme_changed_id != 0) {
++                SignalHandler.disconnect (theme_monitor, theme_changed_id);
++                theme_changed_id = 0;
++            }
++        });
+     }
+ 
+     private void load_pixbuf () {
+diff --git a/src/meson.build b/src/meson.build
+index 1111111..2222222 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -89,6 +89,6 @@ gala_bin = executable(
+     gala_bin_sources,
+     config_header,
+     dependencies: [gala_dep, gala_base_dep, pantheon_desktop_shell_dep],
+-    install_rpath: mutter_typelib_dir,
++    install_rpath: '/usr/local/lib/gala:' + mutter_typelib_dir,
+     install: true,
+ )

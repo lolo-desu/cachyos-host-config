@@ -9,6 +9,9 @@ set -euo pipefail
 #   4. Semi-skeuomorphic Pantheon 8 Alt+Tab WindowSwitcher (Plan D + Line 1): no bottom caption,
 #      concentric 16px/8px recessed frosted dock track + raised 3D tactile keycap selected tile,
 #      and 100% hollow pure-line double-rim window outline preview (0% interior fill)
+#   5. Gala.Icon respects org.gnome.desktop.interface icon-theme (with live reload and "elementary"
+#      fallback) via patched /usr/local/lib/gala/libgala.so.0 resolved through /usr/local/bin/gala's
+#      RUNPATH, so Alt+Tab & Overview icons match Pantheon Dock without touching /usr/lib/libgala.so.0.
 #
 # Installs a user-level systemd drop-in for io.elementary.gala@wayland.service so it survives
 # pacman upgrades and does NOT touch system /usr/lib/libgala.so.0 or interrupt the live Wayland session.
@@ -17,6 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATCH_OVERVIEW="${SCRIPT_DIR}/../patches/gala-multitaskingview-mid-animation-restack.patch"
 PATCH_MRU_PLUGINS="${SCRIPT_DIR}/../patches/gala-mru-unmapped-and-local-plugins.patch"
 PATCH_WINDOW_SWITCHER="${SCRIPT_DIR}/../patches/gala-windowswitcher-clean-concentric-xfce-preview.patch"
+PATCH_ICON_THEME="${SCRIPT_DIR}/../patches/gala-icon-respect-user-theme.patch"
 TAG="${GALA_TAG:-8.6.2}"
 DROPIN_DIR="${HOME}/.config/systemd/user/io.elementary.gala@wayland.service.d"
 DROPIN_FILE="${DROPIN_DIR}/fix-overview-switch.conf"
@@ -42,6 +46,7 @@ git -C "$WORKDIR/src" apply "$WORKDIR/arch/gala-mutter51.patch"
 git -C "$WORKDIR/src" apply "$PATCH_OVERVIEW"
 git -C "$WORKDIR/src" apply "$PATCH_MRU_PLUGINS"
 git -C "$WORKDIR/src" apply "$PATCH_WINDOW_SWITCHER"
+git -C "$WORKDIR/src" apply "$PATCH_ICON_THEME"
 
 # Configure with --prefix=/usr so PLUGINDIR (/usr/lib/gala/plugins) and LOCALEDIR (/usr/share/locale)
 # match system Gala, then stage via --destdir so Meson strips build-tree RPATH and sets install_rpath.
@@ -57,8 +62,24 @@ meson compile -C "$WORKDIR/build"
 meson install -C "$WORKDIR/build" --destdir "$WORKDIR/destdir"
 
 BIN="$WORKDIR/destdir/usr/bin/gala"
+LIB="$WORKDIR/destdir/usr/lib/libgala.so.0.0.0"
+
+sudo install -Dm755 "$LIB" /usr/local/lib/gala/libgala.so.0.0.0
+sudo ln -sfn libgala.so.0.0.0 /usr/local/lib/gala/libgala.so.0
+
+if ldd -r /usr/local/lib/gala/libgala.so.0 2>&1 | grep -E "undefined|not found"; then
+  echo "ERROR: Unresolved symbols or missing shared libraries in built libgala.so.0!" >&2
+  exit 1
+fi
+
 if ldd -r "$BIN" 2>&1 | grep -E "undefined|not found"; then
   echo "ERROR: Unresolved symbols or missing shared libraries in built gala binary!" >&2
+  exit 1
+fi
+
+if ! ldd "$BIN" | grep -q "libgala.so.0 => /usr/local/lib/gala/libgala.so.0"; then
+  echo "ERROR: Built gala binary does not resolve libgala.so.0 from /usr/local/lib/gala/!" >&2
+  ldd "$BIN" | grep libgala >&2 || true
   exit 1
 fi
 
