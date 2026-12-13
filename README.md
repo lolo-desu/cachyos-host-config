@@ -113,6 +113,14 @@ Applies fonts (`IBM Plex Sans 10`, `Maple Mono NF CN 10`, titlebar, Terminal, Co
 | `Super + F1..F9` | Launch / Switch Dock Apps 1–9 | `io.elementary.dock.keybindings launch-dock-1..9` |
 | `Super + ~` | New Workspace | `switch-to-workspace-last` (`['<Super>grave', '<Super>End', '<Super>0']`) |
 
+### 7. Shared Windows NTFS SteamLibrary + Proton Setup (`/mnt/win_d`)
+- **Proton-Safe `ntfs3` Mount (`/etc/fstab`)**: Mounts the shared internal NVMe Windows D: partition read-write with `uid=1000,gid=1000` ownership and safe boot fallback (`nofail,x-systemd.device-timeout=5s`):
+  ```fstab
+  UUID=<NTFS_UUID> /mnt/win_d ntfs3 rw,uid=1000,gid=1000,dmask=0022,fmask=0022,iocharset=utf8,noatime,nofail,prealloc,x-systemd.device-timeout=5s 0 0
+  ```
+- **Valve Proton NTFS Fix**: Symlinks `/mnt/win_d/SteamLibrary/steamapps/{compatdata,shadercache}` to `~/.local/share/Steam/steamapps/{compatdata,shadercache}` so Wine/Proton prefixes and Vulkan shader caches always live on native Linux Btrfs (avoiding NTFS colon-filename and permission issues).
+- **Monster Hunter Wilds (`2246340`) Launch Setup**: Paired with `WE-Proton Latest` (`CompatToolMapping` internal ID `WE-Proton-Latest`) and launch options `PROTON_LOCAL_SHADER_CACHE=1 PROTON_DLSS_UPGRADE=1 VKD3D_DISABLE_EXTENSIONS=VK_EXT_descriptor_heap game-performance shorin-proton-wrapper %command%`.
+
 ---
 
 ## Installation / 安装与使用
