@@ -73,7 +73,7 @@ fi
 if [[ $has_outbound -eq 0 ]]; then
   phys_ip="$(detect_physical_ipv4)"
   if [[ -n "$phys_ip" ]]; then
-    pasta_args=(-o "$phys_ip" "${pasta_args[@]}")
+    pasta_args=(-4 -o "$phys_ip" "${pasta_args[@]}")
   fi
 fi
 
