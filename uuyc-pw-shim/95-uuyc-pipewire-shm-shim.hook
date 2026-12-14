@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = uuyc-bin
+
+[Action]
+Description = Re-linking UU Remote PipeWire 1.6 SHM compatibility shim...
+When = PostTransaction
+Exec = /usr/local/libexec/uuyc-pw-shim-relink.sh --relink-only
