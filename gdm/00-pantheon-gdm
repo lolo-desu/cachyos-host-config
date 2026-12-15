@@ -1,0 +1,39 @@
+[org/gnome/desktop/a11y/applications]
+screen-magnifier-enabled=false
+screen-keyboard-enabled=false
+screen-reader-enabled=false
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='blue'
+gtk-theme='io.elementary.stylesheet.blueberry'
+icon-theme='elementary-pantheon-milo'
+cursor-theme='elementary'
+cursor-size=24
+font-name='IBM Plex Sans 10'
+document-font-name='IBM Plex Sans 10'
+monospace-font-name='Maple Mono NF CN 10'
+font-hinting='slight'
+scaling-factor=uint32 0
+text-scaling-factor=0.97
+clock-format='12h'
+clock-show-date=true
+clock-show-weekday=true
+enable-animations=true
+
+[org/gnome/desktop/peripherals/keyboard]
+numlock-state=true
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/milo-wallpaper.jpg'
+picture-uri-dark='file:///usr/share/backgrounds/milo-wallpaper.jpg'
+picture-options='zoom'
+
+[org/gnome/login-screen]
+logo=''
+banner-message-enable=false
+disable-user-list=false
+
+[org/gnome/settings-daemon/plugins/power]
+sleep-inactive-ac-type='nothing'
+sleep-inactive-ac-timeout=0
