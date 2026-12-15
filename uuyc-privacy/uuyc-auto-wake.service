@@ -1,0 +1,14 @@
+[Unit]
+Description=Auto-wake & Privacy Screen for UU Remote on Wayland/Pantheon
+After=graphical-session.target pipewire.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/home/milo/.local/bin/uuyc-auto-wake
+ExecStopPost=-/home/milo/.local/bin/uuyc-privacy restore
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

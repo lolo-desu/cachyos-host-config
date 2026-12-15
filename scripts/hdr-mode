@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DRY_RUN="${HDR_MODE_DRY_RUN:-0}"
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run|-n) DRY_RUN=1 ;;
+    *) ARGS+=("$arg") ;;
+  esac
+done
+
+CMD="${ARGS[0]:-status}"
+BRIGHTNESS="${ARGS[1]:-}"
+
+# Dynamically resolve physical primary (SKYDATA G27Q Pro) and secondary (RTK 16") connectors
+# via gdctl show, explicitly skipping virtual UU-Privacy monitors.
+read -r PRIMARY_CONN SECONDARY_CONN < <(
+  gdctl show 2>/dev/null | awk '
+    /Monitor / {
+      if (match($0, /Monitor ([A-Za-z0-9_-]+)/, m)) {
+        cur = m[1]
+        vendor = ""
+        product = ""
+      }
+      next
+    }
+    /Vendor:/ {
+      sub(/^.*Vendor:[[:space:]]*/, "")
+      vendor = $0
+      next
+    }
+    /Product:/ {
+      sub(/^.*Product:[[:space:]]*/, "")
+      product = $0
+      if (product == "UU-Privacy") next
+      if (primary == "" && (product ~ /G27Q Pro/ || (vendor == "SKY" && cur ~ /^DP-/))) {
+        primary = cur
+      }
+      if (secondary == "" && (vendor == "RTK" || cur ~ /^HDMI-/)) {
+        secondary = cur
+      }
+      next
+    }
+    END {
+      if (primary == "") primary = "DP-1"
+      if (secondary == "") secondary = "HDMI-2"
+      printf "%s %s\n", primary, secondary
+    }
+  '
+)
+
+PRIMARY_CONN="${PRIMARY_CONN:-DP-1}"
+SECONDARY_CONN="${SECONDARY_CONN:-HDMI-2}"
+
+PRIMARY_MODE="2560x1440@200.000"
+PRIMARY_SCALE="1.25"
+SECONDARY_MODE="2560x1600@129.997"
+SECONDARY_SCALE="1.25"
+SECONDARY_X="2048"
+SECONDARY_Y="0"
+SECONDARY_TRANSFORM="180"
+
+apply_layout() {
+  local dp_mode="$1"
+  local hdmi_mode="${2:-default}"
+  local cmd=(
+    gdctl set -P --layout-mode logical
+    --logical-monitor --primary --x 0 --y 0 --scale "$PRIMARY_SCALE" --transform normal
+      --monitor "$PRIMARY_CONN" --mode "$PRIMARY_MODE" --color-mode "$dp_mode" --rgb-range full
+    --logical-monitor --x "$SECONDARY_X" --y "$SECONDARY_Y" --scale "$SECONDARY_SCALE" --transform "$SECONDARY_TRANSFORM"
+      --monitor "$SECONDARY_CONN" --mode "$SECONDARY_MODE" --color-mode "$hdmi_mode" --rgb-range full
+  )
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    printf '[dry-run]'
+    printf ' %q' "${cmd[@]}"
+    printf '\n'
+    return 0
+  fi
+  "${cmd[@]}"
+}
+
+case "$CMD" in
+  off|sdr|default)
+    apply_layout default default
+    echo "已切换：${PRIMARY_CONN}(主屏 200Hz 1.25x)=SDR + Full RGB，${SECONDARY_CONN}(副屏 130Hz 1.25x 180°)=SDR + Full RGB"
+    ;;
+  native|sdr-native)
+    apply_layout sdr-native default
+    echo "已切换：${PRIMARY_CONN}(主屏 200Hz 1.25x)=sdr-native + Full RGB，${SECONDARY_CONN}(副屏 130Hz 1.25x 180°)=SDR + Full RGB"
+    ;;
+  on|hdr|bt2100)
+    apply_layout bt2100 default
+    if [[ -n "$BRIGHTNESS" ]]; then
+      if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "[dry-run] gdctl prefs -M ${PRIMARY_CONN} -b ${BRIGHTNESS}"
+      else
+        gdctl prefs -M "$PRIMARY_CONN" -b "$BRIGHTNESS" || true
+      fi
+    fi
+    echo "已切换：${PRIMARY_CONN}(主屏 200Hz 1.25x)=HDR(bt2100) + Full RGB，${SECONDARY_CONN}(副屏 130Hz 1.25x 180°)=SDR + Full RGB"
+    ;;
+  status)
+    gdctl show -p | grep -E 'Monitor |2560x|Primary:|Scale:|Transform:|Position:|color-mode|rgb-range|Backlight:|value ⇒'
+    ;;
+  *)
+    echo "用法: hdr-mode [--dry-run] {status|off|native|on [亮度10-210]}"
+    exit 1
+    ;;
+esac

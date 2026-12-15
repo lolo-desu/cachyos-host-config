@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+STATE_DIR="/home/milo/.local/share/uuyc-privacy"
+DISABLE_FLAG="$STATE_DIR/disabled"
+BACKUP="$STATE_DIR/last-physical.json"
+
+restore_physical() {
+  python3 - "$BACKUP" <<'PY' || true
+import json, os, sys, gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+backup = sys.argv[1]
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+serial, monitors, logical, _ = bus.call_sync(
+    "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+    "org.gnome.Mutter.DisplayConfig", "GetCurrentState", None, None, 0, 5000, None
+).unpack()
+
+# Only restore if DP-4 is currently active
+active_conns = {m[0] for lm in logical for m in lm[5]}
+if "DP-4" not in active_conns:
+    sys.exit(0)
+
+avail = {spec[0] for spec, _, _ in monitors}
+cfg = []
+if os.path.exists(backup):
+    saved = json.load(open(backup, "r", encoding="utf-8"))
+    for x, y, scale, transform, primary, entries in saved:
+        ok = [(c, m, {}) for c, m, _ in entries if c in avail and c != "DP-4"]
+        if ok:
+            cfg.append((int(x), int(y), float(scale), int(transform), bool(primary), ok))
+if cfg:
+    if not any(c[4] for c in cfg):
+        x, y, s, t, _, e = cfg[0]
+        cfg[0] = (x, y, s, t, True, e)
+    var = GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", (serial, 1, cfg, {}))
+    bus.call_sync(
+        "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+        "org.gnome.Mutter.DisplayConfig", "ApplyMonitorsConfig", var, None, 0, 5000, None
+    )
+PY
+  sudo -n /usr/local/bin/uuyc-vdisplay-ctl off 2>/dev/null || true
+}
+
+case "${1:-status}" in
+  enable)
+    rm -f "$DISABLE_FLAG"
+    echo "UU Remote privacy screen: ENABLED"
+    ;;
+  disable)
+    mkdir -p "$STATE_DIR"
+    touch "$DISABLE_FLAG"
+    restore_physical
+    echo "UU Remote privacy screen: DISABLED (physical monitors restored)"
+    ;;
+  restore)
+    restore_physical
+    echo "Restored physical monitors and turned virtual DP-4 off."
+    ;;
+  status)
+    if [[ -f "$DISABLE_FLAG" ]]; then
+      echo "Privacy screen config: DISABLED"
+    else
+      echo "Privacy screen config: ENABLED"
+    fi
+    sudo -n /usr/local/bin/uuyc-vdisplay-ctl status
+    shopt -s nullglob
+    for conn_dir in /sys/class/drm/card*-DP-1 /sys/class/drm/card*-HDMI-A-2 /sys/class/drm/card*-DP-4; do
+      c="$(basename "$conn_dir")"
+      echo "  $c: enabled=$(cat "$conn_dir/enabled") dpms=$(cat "$conn_dir/dpms")"
+    done
+    shopt -u nullglob
+    ;;
+  *)
+    echo "Usage: uuyc-privacy {enable|disable|restore|status}" >&2
+    exit 2
+    ;;
+esac

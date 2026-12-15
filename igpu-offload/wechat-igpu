@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dynamically resolve AMD Radeon iGPU render node (vendor 0x1002) and PCI tag,
+# falling back to /dev/dri/renderD129 and pci-0000_10_00_0.
+AMD_RENDER_NODE=""
+AMD_PCI_PRIME=""
+for node in /sys/class/drm/renderD*; do
+    if [[ -r "${node}/device/vendor" ]] && [[ "$(cat "${node}/device/vendor")" == "0x1002" ]]; then
+        AMD_RENDER_NODE="/dev/dri/$(basename "${node}")"
+        if [[ -r "${node}/device/uevent" ]]; then
+            pci_slot="$(sed -n 's/^PCI_SLOT_NAME=//p' "${node}/device/uevent" | head -n 1)"
+            if [[ -n "${pci_slot}" ]]; then
+                AMD_PCI_PRIME="pci-${pci_slot//[:.]/_}"
+            fi
+        fi
+        break
+    fi
+done
+AMD_RENDER_NODE="${AMD_RENDER_NODE:-/dev/dri/renderD129}"
+AMD_PCI_PRIME="${AMD_PCI_PRIME:-pci-0000_10_00_0}"
+
+# Pin GLVND / Mesa / Vulkan / VA-API strictly to AMD Radeon 610M iGPU (0 MiB NVIDIA VRAM).
+export __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+export __GLX_VENDOR_LIBRARY_NAME="mesa"
+export VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export DRI_PRIME="${AMD_PCI_PRIME}"
+export LIBVA_DRIVER_NAME="radeonsi"
+export VDPAU_DRIVER="radeonsi"
+
+# Preserve Wayland/XCB Qt platform and Fcitx5 IME cleanly.
+if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+else
+    export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-xcb}"
+fi
+export QT_IM_MODULE="${QT_IM_MODULE:-fcitx}"
+export QT_IM_MODULES="${QT_IM_MODULES:-wayland;fcitx;ibus}"
+export XMODIFIERS="${XMODIFIERS:-@im=fcitx}"
+
+exec /opt/wechat/wechat "$@"

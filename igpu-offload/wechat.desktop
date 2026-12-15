@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=WeChat
+Name[zh_CN]=微信
+Exec=/home/milo/.local/bin/wechat-igpu %U
+StartupNotify=true
+StartupWMClass=wechat
+Terminal=false
+Icon=wechat
+Type=Application
+Categories=Utility;
+Comment=Wechat Desktop
+Comment[zh_CN]=微信桌面版

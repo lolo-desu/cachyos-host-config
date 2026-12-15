@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Dynamically resolve AMD Radeon iGPU render node (vendor 0x1002) and PCI tag,
+# falling back to /dev/dri/renderD129 and pci-0000_10_00_0.
+AMD_RENDER_NODE=""
+AMD_PCI_PRIME=""
+for node in /sys/class/drm/renderD*; do
+    if [[ -r "${node}/device/vendor" ]] && [[ "$(cat "${node}/device/vendor")" == "0x1002" ]]; then
+        AMD_RENDER_NODE="/dev/dri/$(basename "${node}")"
+        if [[ -r "${node}/device/uevent" ]]; then
+            pci_slot="$(sed -n 's/^PCI_SLOT_NAME=//p' "${node}/device/uevent" | head -n 1)"
+            if [[ -n "${pci_slot}" ]]; then
+                AMD_PCI_PRIME="pci-${pci_slot//[:.]/_}"
+            fi
+        fi
+        break
+    fi
+done
+AMD_RENDER_NODE="${AMD_RENDER_NODE:-/dev/dri/renderD129}"
+AMD_PCI_PRIME="${AMD_PCI_PRIME:-pci-0000_10_00_0}"
+
+# Pin GLVND / Mesa / Vulkan / VA-API strictly to AMD Radeon 610M iGPU (0 MiB NVIDIA VRAM).
+export __EGL_VENDOR_LIBRARY_FILENAMES="/usr/share/glvnd/egl_vendor.d/50_mesa.json"
+export __GLX_VENDOR_LIBRARY_NAME="mesa"
+export VK_ICD_FILENAMES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export VK_DRIVER_FILES="/usr/share/vulkan/icd.d/radeon_icd.json"
+export DRI_PRIME="${AMD_PCI_PRIME}"
+export LIBVA_DRIVER_NAME="radeonsi"
+export VDPAU_DRIVER="radeonsi"
+
+# Select native Wayland + Fcitx5/Rime IME on Wayland sessions, or X11 under X11/agent-gui.
+# Heroic runs on Electron 43, which requires explicit --ozone-platform.
+OZONE_FLAGS=()
+has_ozone_override=0
+for arg in "$@"; do
+    if [[ "${arg}" == --ozone-platform* ]]; then
+        has_ozone_override=1
+        break
+    fi
+done
+
+if [[ "${has_ozone_override}" -eq 0 ]]; then
+    if [[ -n "${WAYLAND_DISPLAY:-}" && "${ELECTRON_OZONE_PLATFORM_HINT:-}" != "x11" ]]; then
+        OZONE_FLAGS+=(
+            --ozone-platform=wayland
+            --disable-gpu-compositing
+            --enable-wayland-ime
+            --wayland-text-input-version=3
+        )
+    else
+        OZONE_FLAGS+=(
+            --ozone-platform=x11
+            --use-gl=angle
+            --use-angle=vulkan
+        )
+    fi
+fi
+
+exec /usr/bin/heroic \
+    --render-node-override="${AMD_RENDER_NODE}" \
+    "${OZONE_FLAGS[@]}" \
+    "$@"

@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+EDID="/usr/local/share/uuyc-privacy/virtual-2560x1440.edid"
+CONN_NAME="${UUYC_VIRTUAL_CONN:-DP-4}"
+
+resolve_amdgpu_card() {
+  local d drv idx
+  for d in /sys/class/drm/card[0-9]*; do
+    [[ "$d" =~ ^/sys/class/drm/card([0-9]+)$ ]] || continue
+    idx="${BASH_REMATCH[1]}"
+    drv="$(basename "$(readlink -f "$d/device/driver" 2>/dev/null || true)")"
+    if [[ "$drv" == "amdgpu" ]]; then
+      echo "$idx"
+      return 0
+    fi
+  done
+  return 1
+}
+
+CARD_IDX="$(resolve_amdgpu_card)" || {
+  echo "ERROR: Could not find amdgpu DRM card under /sys/class/drm" >&2
+  exit 1
+}
+
+SYS_CONN="/sys/class/drm/card${CARD_IDX}-${CONN_NAME}"
+CONN_STATUS="${SYS_CONN}/status"
+CONN_ENABLED="${SYS_CONN}/enabled"
+EDID_OVERRIDE="/sys/kernel/debug/dri/${CARD_IDX}/${CONN_NAME}/edid_override"
+HOTPLUG="/sys/kernel/debug/dri/${CARD_IDX}/${CONN_NAME}/trigger_hotplug"
+
+if [[ ! -d "$SYS_CONN" ]]; then
+  echo "ERROR: Virtual connector ${SYS_CONN} not found" >&2
+  exit 1
+fi
+
+case "${1:-}" in
+  on)
+    test -f "$EDID"
+    cat "$EDID" > "$EDID_OVERRIDE"
+    echo on > "$CONN_STATUS"
+    echo 1 > "$HOTPLUG" 2>/dev/null || true
+    udevadm trigger --subsystem-match=drm --action=change
+    ;;
+  off)
+    if [[ -w "$EDID_OVERRIDE" ]]; then
+      echo reset > "$EDID_OVERRIDE" 2>/dev/null || true
+    fi
+    echo detect > "$CONN_STATUS"
+    echo 1 > "$HOTPLUG" 2>/dev/null || true
+    udevadm trigger --subsystem-match=drm --action=change
+    ;;
+  status)
+    echo "status=$(cat "$CONN_STATUS") enabled=$(cat "$CONN_ENABLED") card=card${CARD_IDX}-${CONN_NAME}"
+    ;;
+  *)
+    echo "Usage: $0 {on|off|status}" >&2
+    exit 2
+    ;;
+esac
