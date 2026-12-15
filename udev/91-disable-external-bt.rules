@@ -1,0 +1,3 @@
+# Disable unstable external Realtek RTL8761BU USB Bluetooth dongle (0bda:a728);
+# keep onboard M.2 Realtek RTL8852BE Bluetooth (0bda:b85b) and Wi-Fi intact.
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="a728", ATTR{authorized}="0"
