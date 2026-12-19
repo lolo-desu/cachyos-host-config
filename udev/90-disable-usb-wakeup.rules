@@ -1,0 +1,4 @@
+# Disable spurious wakeup for wireless mouse, keyboard, and Realtek USB LAN
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="373b", ATTR{idProduct}=="1085", ATTR{power/wakeup}="disabled"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="05ac", ATTR{idProduct}=="024f", ATTR{power/wakeup}="disabled"
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="8153", ATTR{power/wakeup}="disabled"
