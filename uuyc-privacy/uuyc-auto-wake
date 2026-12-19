@@ -2,7 +2,8 @@
 """
 uuyc-auto-wake: Wayland/Pantheon (Gala/Mutter) Auto-Wake + Privacy Screen daemon for UU Remote.
 
-When UU Remote connects (verified by an active uuyc / uuyc_server PipeWire client):
+When UU Remote connects to THIS host (verified strictly by an active `uuyc_server` PipeWire
+client, never the local GUI controller `/opt/uuyc/bin/uuyc`):
   1. Coalesces rapid multi-client PipeWire connect bursts (0.8s debounce) into a single transition.
   2. Acquires GNOME SessionManager idle inhibit (prevents DPMS sleep during remote session).
   3. If Privacy Screen is enabled (default):
@@ -13,8 +14,9 @@ When UU Remote connects (verified by an active uuyc / uuyc_server PipeWire clien
   4. Dismisses Gala ScreenSaver black curtain & wakes PowerSaveMode -> 0 (ONLY DP-4 wakes up if PC was asleep!).
   5. Nudges Mutter pointer (1px, -1px) once so IdleMonitor resets cleanly.
 
-Non-UU screencasts (OBS, Discord, Firefox WebRTC, etc.) never trigger privacy blackout because
-an active uuyc / uuyc_server PipeWire client is strictly required.
+Non-UU screencasts (OBS, Discord, Firefox WebRTC, etc.) and outbound UU Remote viewer sessions
+(controlling another machine via `/opt/uuyc/bin/uuyc`) never trigger privacy blackout because
+an active `uuyc_server` (controlled/host-side) PipeWire client is strictly required.
 
 When UU Remote disconnects (0 uuyc PipeWire clients remain, or all active screencast nodes drop
 to idle/suspended for >4s, followed by a short grace period):
@@ -61,10 +63,15 @@ def privacy_enabled():
     return not os.path.exists(PRIVACY_DISABLE_FLAG)
 
 
-def get_uuyc_pids():
+def get_uuyc_server_pids():
+    """Return PIDs of the host/controlled daemon `uuyc_server` ONLY.
+
+    Never match `/opt/uuyc/bin/uuyc` (the local GUI controller used to view/control
+    other machines), which opens PipeWire audio clients during outbound sessions.
+    """
     pids = set()
     try:
-        out = subprocess.check_output(["pgrep", "-f", "/opt/uuyc/bin/uuyc"], text=True)
+        out = subprocess.check_output(["pgrep", "-x", "uuyc_server"], text=True)
         for line in out.splitlines():
             if line.strip().isdigit():
                 pids.add(int(line.strip()))
@@ -114,7 +121,7 @@ class AutoWakePrivacyController:
         self.node_states = {}         # oid -> lowercase state string for screencast nodes
         self.active_nodes = set()     # screencast node oids currently running (or in 4s non-running grace)
         self.node_idle_timers = {}    # oid -> threading.Timer
-        self.active_clients = set()   # PipeWire client oids belonging to uuyc / uuyc_server
+        self.active_clients = set()   # PipeWire client oids belonging to uuyc_server (host/controlled side only)
         self.had_running_screencast = False
 
         # Session & privacy state
@@ -626,21 +633,25 @@ class AutoWakePrivacyController:
                                 self._schedule_node_idle_timer_locked(oid, state)
 
                 elif otype == "PipeWire:Interface:Client":
-                    app_bin = str(props.get("application.process.binary", "")).lower()
-                    app_name = str(props.get("application.name", "")).lower()
+                    app_bin = str(props.get("application.process.binary", "")).strip().lower()
+                    app_base = os.path.basename(app_bin) if app_bin else ""
+                    app_name = str(props.get("application.name", "")).strip().lower()
                     pid = props.get("application.process.id")
                     if uuyc_pids is None:
-                        uuyc_pids = get_uuyc_pids()
-                    is_uuyc = (
-                        "uuyc" in app_bin
-                        or "uuyc" in app_name
+                        uuyc_pids = get_uuyc_server_pids()
+                    # Strictly match host/controlled daemon `uuyc_server` ONLY.
+                    # Ignore local GUI viewer `/opt/uuyc/bin/uuyc` so remoting into
+                    # another PC never blacks out this machine's monitors.
+                    is_uuyc_server = (
+                        app_base == "uuyc_server"
+                        or "uuyc_server" in app_name
                         or (isinstance(pid, int) and pid in uuyc_pids)
                     )
-                    if is_uuyc:
+                    if is_uuyc_server:
                         if oid not in self.active_clients:
                             self.active_clients.add(oid)
-                            trigger_reason = f"UU Remote PipeWire client {oid} ({app_bin or app_name}, pid={pid})"
-                            # Promote any already-running screencast nodes now that a UU client is present
+                            trigger_reason = f"UU Remote host PipeWire client {oid} ({app_bin or app_name}, pid={pid})"
+                            # Promote any already-running screencast nodes now that a UU host client is present
                             for nid, nstate in self.node_states.items():
                                 if nstate == "running":
                                     self._cancel_node_idle_timer_locked(nid)
